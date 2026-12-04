@@ -36,7 +36,7 @@ Contract: [`0xAd99D3Dd5246b9ED495BcE6ac21d09948872DEAb`](https://sepolia.ethersc
 | Step | Gas | Time |
 |---|---|---|
 | Start a solo heist (four encrypted random guards) | 1.96–2.06M | one block |
-| Open a duel (guards encrypted in the browser: 8.5 s) | 2.26M | one block |
+| Open a duel (guards encrypted in the browser: 8.5 s with cross-origin isolation, 13.6 s without it, as on GitHub Pages) | 2.26M | one block |
 | Join a duel | 0.68M | one block |
 | A night | 0.55–1.58M | one block, then 2.6–8.6 s until the thief can decrypt the result |
 | The last night (also opens the game for public decryption) | 1.83–2.65M | as above |

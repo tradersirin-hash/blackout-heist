@@ -66,7 +66,7 @@ For each wing the contract builds, in the clear, a 128-bit table whose byte k is
 ## 6. Risks
 
 - **Relayer latency on Sepolia.** Measured: one block (7–30 s) plus 2.6–8.6 s until the result decrypts; 14–40 s from click to result. Public RPC nodes lag behind each other: reads are pinned to the block of the last write and decryptions retry.
-- **GitHub Pages has no COOP/COEP headers,** so the FHE WASM runs single-threaded. Solo play only decrypts; duel encryption is four 8-bit values. Acceptable; check load time.
+- **GitHub Pages has no COOP/COEP headers,** so the FHE WASM runs single-threaded. Solo play only decrypts; duel encryption is four 8-bit values. Measured on a local server that copies Pages (subpath, no COOP/COEP): encrypting the duel guards takes 16 s the first time and 13.6 s after (8.5 s with isolation); the leaderboard and game pages load without errors. Acceptable.
 - **Judges need Sepolia ETH.** Gas is almost free on Sepolia today (about 0.000002 gwei); document a faucet in the README.
 - **The SDK moves fast** (@zama-fhe/sdk 3.9 on 3 Dec). Pin 3.8.0 (published 16 Nov).
 - **Map balance.** First numbers (`node scripts/museum-stats.ts`): each painting is 25–50% safe on the first night, the crown 42%. Tune after playtests; the contract data regenerates from the same file.

@@ -659,13 +659,15 @@ function gameScreen(backend: Backend): void {
     // Loot.
     if (snap.role !== 'viewer' || snap.stage === 'revealed') {
       const stolenNames = m.paintings.filter((_, i) => (snap.stolen >> i) & 1).map((q) => q.title);
+      const lootLabel = snap.role === 'thief' ? 'Your loot' : snap.role === 'curator' ? 'Stolen from your museum' : "The thief's loot";
+      const over = snap.stage === 'ended' || snap.stage === 'revealed';
       children.push(
         el(
           'div',
           { class: 'stat' },
-          el('div', { class: 'k' }, snap.role === 'curator' && snap.stage !== 'revealed' ? 'Stolen from your museum' : 'Your loot'),
+          el('div', { class: 'k' }, lootLabel),
           el('div', { class: 'v warn' }, String(snap.loot)),
-          el('div', { class: 'k' }, stolenNames.length ? stolenNames.join(', ') : 'Nothing yet'),
+          el('div', { class: 'k' }, stolenNames.length ? stolenNames.join(', ') : over ? 'Nothing' : 'Nothing yet'),
         ),
       );
     }

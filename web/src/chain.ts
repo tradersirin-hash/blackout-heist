@@ -155,7 +155,7 @@ export class Wallet {
 
   async openDuel(posts: number[], invited: Address | null, say: Say): Promise<bigint> {
     const address = requireAddress();
-    say('Encrypting your guards in the browser…');
+    say('Encrypting your guards in the browser (10–20 seconds)…');
     const enc = await this.sdk.encrypt({
       values: posts.map((p) => ({ value: BigInt(p), type: 'euint8' as const })),
       contractAddress: address,
