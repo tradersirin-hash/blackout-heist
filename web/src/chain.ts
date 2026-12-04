@@ -247,7 +247,8 @@ async function readSnapshot(gameId: bigint, wallet: Wallet | null, say: Say): Pr
     return snap;
   }
 
-  if (wallet && (role === 'thief' || role === 'curator') && st !== 'open') {
+  // Before the first night there is nothing to read yet, so no permit is asked for.
+  if (wallet && (role === 'thief' || role === 'curator') && st !== 'open' && nightsPlayed > 0) {
     const [spotted, stolen, loot] = (await read('nightHandles')) as [Hex[], Hex, Hex];
     const handles = [...spotted.slice(0, nightsPlayed), stolen, loot];
     const clear = await wallet.decrypt(handles, say);

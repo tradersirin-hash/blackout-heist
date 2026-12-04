@@ -88,6 +88,9 @@ async function connect(): Promise<Wallet | null> {
 function errorText(e: unknown): string {
   const any = e as { shortMessage?: string; message?: string; code?: number };
   if (any?.code === 4001 || /user rejected|denied/i.test(any?.message ?? '')) return 'You cancelled the request in your wallet.';
+  if (/insufficient funds|exceeds the balance/i.test(any?.message ?? '')) {
+    return 'Your wallet needs a little Sepolia ETH for gas. Any Sepolia faucet will do; gas costs next to nothing.';
+  }
   return any?.shortMessage ?? any?.message ?? String(e);
 }
 

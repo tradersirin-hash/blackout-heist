@@ -39,6 +39,7 @@ The cost does not depend on the path length. On the local FHE mock the most expe
 | `scripts/` | Floor plan generator, balance statistics, key helper |
 | `tasks/heist.ts` | Hardhat tasks: deploy, and a full game end to end with timings |
 | `test/` | Contract tests on the FHE mock, cross-checked against the engine |
+| `web/` | The game in the browser: Vite, viem and the Zama SDK (`@zama-fhe/sdk`) |
 
 ## Run it
 
@@ -50,6 +51,17 @@ npm test                 # engine tests, then contract tests on the FHE mock
 npm run stats            # how risky each painting is, and how a careful thief scores
 npm run gen:museum       # regenerate contracts/MuseumData.sol after editing the floor plan
 ```
+
+The web app:
+
+```bash
+cd web
+npm install --ignore-scripts
+npm run dev              # http://localhost:5173; practice mode needs no wallet
+npm run build            # static site in web/dist
+```
+
+In the browser, results are decrypted with the Zama SDK: the first time, the player signs an EIP-712 permit so that only their address can read their results. Duel guards are encrypted in the browser before they are sent. The practice mode runs the same rules with guards placed by the browser, so players can learn the game without a wallet.
 
 Sepolia: `npm run key:new` creates a dedicated test key outside the repository and prints its address; fund it from a Sepolia faucet, then `npm run deploy:sepolia` and `npm run spike:sepolia`.
 
