@@ -16,7 +16,8 @@
     "key:new": "node scripts/new-key.mjs",
     "deploy:sepolia": "hardhat heist:deploy --network sepolia",
     "spike:sepolia": "hardhat heist:spike --network sepolia",
-    "stats": "node scripts/museum-stats.ts"
+    "stats": "node scripts/museum-stats.ts",
+    "abi": "hardhat compile && node scripts/export-abi.ts"
   },
   "dependencies": {
     "@fhevm/solidity": "0.11.1",

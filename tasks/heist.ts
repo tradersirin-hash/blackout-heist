@@ -52,6 +52,11 @@ task("heist:deploy", "Deploy BlackoutHeist and record its address").setAction(as
       2,
     ) + "\n",
   );
+  if (hre.network.name === "sepolia") {
+    const header = "// Written by `npx hardhat heist:deploy --network sepolia`. Do not edit by hand.\n";
+    const body = `export const DEPLOYMENT: { address: string | null; block: number } = { address: "${address}", block: ${receipt!.blockNumber} };\n`;
+    writeFileSync(join(__dirname, "..", "web", "src", "deployment.ts"), header + body);
+  }
   console.log(`BlackoutHeist ${address} (gas ${receipt!.gasUsed}, ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 });
 
