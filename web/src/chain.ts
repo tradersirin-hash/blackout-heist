@@ -138,7 +138,7 @@ export class Wallet {
     }
     for (let attempt = 0; ; attempt++) {
       try {
-        say(attempt === 0 ? 'Decrypting your result…' : `Still computing on encrypted data… (${attempt * 3}s)`);
+        say(attempt === 0 ? 'Decrypting your result…' : 'Still computing on encrypted data…');
         const out = await this.sdk.decryption.decryptValues(wanted.map((h) => ({ encryptedValue: h, contractAddress: address })));
         return handles.map((h) => (h === ZERO ? 0n : BigInt(out[h] as bigint | number | string)));
       } catch (e) {

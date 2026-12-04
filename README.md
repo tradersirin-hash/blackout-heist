@@ -4,6 +4,8 @@ A museum heist in the dark. Four guards stand somewhere in the museum, one per w
 
 > This project is not audited, endorsed or operated by Zama. Use at your own risk.
 
+**Play:** https://tradersirin-hash.github.io/blackout-heist/ on Sepolia, with any browser wallet and a little Sepolia ETH from a [faucet](https://cloud.google.com/application/web3/faucet/ethereum/sepolia). The practice mode needs no wallet.
+
 ## How a game goes
 
 1. **Start a heist.** In solo mode the contract places the four guards with on-chain encrypted randomness. In a duel, a curator places them as encrypted input and invites a thief.

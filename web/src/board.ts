@@ -28,6 +28,8 @@ export type BoardView = {
   alarm: number;
   /** Curator picking: cells to highlight as choosable. */
   picking: boolean;
+  /** Paths of nights already played, with the step a flashlight caught the thief (NEVER if unseen, null if unknown). */
+  trails: readonly { path: readonly number[]; spotted: number | null }[];
 };
 
 export type BoardEvents = {
@@ -253,6 +255,40 @@ export class Board {
       ctx.textBaseline = 'middle';
       ctx.fillText('IN', x, y);
     }
+
+    // Nights already played: green if unseen, red up to the step a flashlight caught the thief.
+    v.trails.forEach((t, n) => {
+      if (t.path.length < 2) return;
+      const caught = t.spotted !== null && t.spotted !== NEVER;
+      const last = caught ? Math.min(t.spotted!, t.path.length - 1) : t.path.length - 1;
+      const color = t.spotted === null ? '245, 241, 230' : caught ? '255, 110, 96' : '110, 214, 160';
+      const shift = (n - 1) * s * 0.11;
+      const at = (c: number) => {
+        const p = this.cellCentre(c);
+        return { x: p.x + shift, y: p.y + shift };
+      };
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (let i = 0; i <= last; i++) {
+        const { x, y } = at(t.path[i]!);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = `rgba(${color}, 0.5)`;
+      ctx.lineWidth = Math.max(1.5, s * 0.07);
+      ctx.stroke();
+      const mark = at(t.path[last]!);
+      ctx.beginPath();
+      ctx.arc(mark.x, mark.y, s * 0.17, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${color}, 0.9)`;
+      ctx.fill();
+      ctx.fillStyle = '#11151f';
+      ctx.font = `700 ${Math.round(s * 0.22)}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(n + 1), mark.x, mark.y + 0.5);
+    });
 
     // The planned path.
     if (v.path.length > 1) {

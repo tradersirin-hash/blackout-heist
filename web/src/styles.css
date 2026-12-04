@@ -454,6 +454,11 @@ button {
   animation: spin 0.8s linear infinite;
   flex: none;
 }
+.status .elapsed {
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
 @keyframes spin {
   to {
     transform: rotate(360deg);

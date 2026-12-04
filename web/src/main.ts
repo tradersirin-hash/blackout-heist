@@ -13,7 +13,8 @@ const masks = watchMasks(m);
 const ALL_LAYOUTS: Uint16Array = Uint16Array.from({ length: LAYOUTS }, (_, i) => i);
 const PRIOR_RISK = cellRisk(masks, ALL_LAYOUTS);
 const REPO_URL = 'https://github.com/tradersirin-hash/blackout-heist';
-const DISCLAIMER = 'This project is not audited, endorsed or operated by Zama. Use at your own risk.';
+const FAUCET_URL = 'https://cloud.google.com/application/web3/faucet/ethereum/sepolia';
+const DISCLAIMER ='This project is not audited, endorsed or operated by Zama. Use at your own risk.';
 const POST_OF_CELL = new Map<number, number>();
 for (let p = 0; p < 64; p++) POST_OF_CELL.set(postCell(m, p), p);
 
@@ -89,7 +90,7 @@ function errorText(e: unknown): string {
   const any = e as { shortMessage?: string; message?: string; code?: number };
   if (any?.code === 4001 || /user rejected|denied/i.test(any?.message ?? '')) return 'You cancelled the request in your wallet.';
   if (/insufficient funds|exceeds the balance/i.test(any?.message ?? '')) {
-    return 'Your wallet needs a little Sepolia ETH for gas. Any Sepolia faucet will do; gas costs next to nothing.';
+    return `Your wallet needs a little Sepolia ETH for gas. Any Sepolia faucet will do (for example ${FAUCET_URL}); gas costs next to nothing.`;
   }
   return any?.shortMessage ?? any?.message ?? String(e);
 }
@@ -108,6 +109,15 @@ function route(): void {
 }
 
 window.addEventListener('hashchange', route);
+
+// Waiting on the chain takes a block and a decryption: show how long it has been.
+setInterval(() => {
+  for (const e of document.querySelectorAll<HTMLElement>('.elapsed[data-since]')) {
+    const s = Math.floor((Date.now() - Number(e.dataset.since)) / 1000);
+    e.textContent = s >= 2 ? `${s} s` : '';
+  }
+}, 500);
+
 if (import.meta.env.DEV) void import('./devwallet.ts').then((d) => d.installDevWallet()).finally(route);
 else route();
 
@@ -171,6 +181,7 @@ function homeScreen(): void {
     spotted: null,
     alarm: 0,
     picking: false,
+    trails: [],
   });
 }
 
@@ -266,7 +277,13 @@ function playScreen(): void {
       el(
         'ul',
         { class: 'muted small' },
-        el('li', {}, 'You need a browser wallet on the Sepolia test network with a little Sepolia ETH.'),
+        el(
+          'li',
+          {},
+          'You need a browser wallet on the Sepolia test network with a little Sepolia ETH (free from a ',
+          el('a', { href: FAUCET_URL, target: '_blank', rel: 'noopener' }, 'faucet'),
+          ').',
+        ),
         el('li', {}, 'The first result asks you to sign a decryption permit once, so that only your address can read your results.'),
         el('li', {}, 'After the third night, anyone can open the guards with a proof; the contract replays your nights and posts your loot.'),
       ),
@@ -313,6 +330,7 @@ function gameScreen(backend: Backend): void {
   let lastNight: HTMLElement | null = null;
   let error: string | null = null;
   let statusText = '';
+  let statusSince: number | null = null;
 
   const host = el('div', { class: 'board-host' });
   const hoverInfo = el('span', {});
@@ -442,6 +460,7 @@ function gameScreen(backend: Backend): void {
       spotted: spottedCell,
       alarm,
       picking: false,
+      trails: snap.paths.map((p, i) => ({ path: p, spotted: snap.spotted[i] ?? null })),
     });
   }
 
@@ -458,10 +477,12 @@ function gameScreen(backend: Backend): void {
     const sent = [...path];
     setStatus('Night falls…');
     try {
-      snap = await backend.sneak(sent, setStatus);
+      const next = await backend.sneak(sent, setStatus);
+      const result = next.spotted[night] ?? null;
+      // Keep the old snapshot on screen until the thief has walked the night.
       setStatus('');
-      const result = snap.spotted[night] ?? null;
       await animateNight(sent, result);
+      snap = next;
       lastNight = nightBanner(night, sent, result);
       path = [m.entrance];
       thief = m.entrance;
@@ -622,14 +643,13 @@ function gameScreen(backend: Backend): void {
             : 'You leave the way you came. Add another painting, or sneak in.',
         ),
       );
-      const go = el('button', { class: 'btn primary big', disabled: busy || steps === 0, onclick: () => void sneak() }, `Sneak in: night ${nightsPlayed + 1}`);
       children.push(
+        el('button', { class: 'btn primary big', disabled: busy || steps === 0, onclick: () => void sneak() }, `Sneak in: night ${nightsPlayed + 1}`),
         el(
           'div',
           { class: 'row' },
-          go,
-          el('button', { class: 'btn', disabled: busy || steps === 0, onclick: () => ((path = path.slice(0, -1)), update()) }, 'Undo'),
-          el('button', { class: 'btn ghost', disabled: busy || steps === 0, onclick: () => ((path = [m.entrance]), update()) }, 'Clear'),
+          el('button', { class: 'btn grow', disabled: busy || steps === 0, onclick: () => ((path = path.slice(0, -1)), update()) }, 'Undo'),
+          el('button', { class: 'btn ghost grow', disabled: busy || steps === 0, onclick: () => ((path = [m.entrance]), update()) }, 'Clear'),
         ),
       );
       children.push(
@@ -656,6 +676,15 @@ function gameScreen(backend: Backend): void {
       children.push(el('button', { class: 'btn', onclick: () => resultsCard(snap, backend.mode) }, 'Show the results'));
     }
 
+    // What the chain is doing right now, next to the buttons that started it.
+    if (statusText) {
+      statusSince ??= Date.now();
+      children.push(el('div', { class: 'status' }, el('span', { class: 'spinner' }), statusText, el('span', { class: 'elapsed', 'data-since': String(statusSince) })));
+    } else {
+      statusSince = null;
+    }
+    if (error) children.push(el('div', { class: 'error' }, error));
+
     // Loot.
     if (snap.role !== 'viewer' || snap.stage === 'revealed') {
       const stolenNames = m.paintings.filter((_, i) => (snap.stolen >> i) & 1).map((q) => q.title);
@@ -672,8 +701,6 @@ function gameScreen(backend: Backend): void {
       );
     }
 
-    if (statusText) children.push(el('div', { class: 'status' }, el('span', { class: 'spinner' }), statusText));
-    if (error) children.push(el('div', { class: 'error' }, error));
     if (backend.mode !== 'practice' && !wallet && snap.stage !== 'revealed') {
       children.push(el('button', { class: 'btn', onclick: async () => (await connect()) && loadGame(snap.gameId!) }, 'Connect wallet to play'));
     }
@@ -851,6 +878,7 @@ function duelScreen(): void {
       spotted: null,
       alarm: 0,
       picking: true,
+      trails: [],
     });
     renderPanel();
   }
