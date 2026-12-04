@@ -108,7 +108,8 @@ function route(): void {
 }
 
 window.addEventListener('hashchange', route);
-route();
+if (import.meta.env.DEV) void import('./devwallet.ts').then((d) => d.installDevWallet()).finally(route);
+else route();
 
 // ------------------------------------------------------------------ home
 
@@ -646,7 +647,7 @@ function gameScreen(backend: Backend): void {
           { class: 'hint' },
           backend.mode === 'practice'
             ? 'Three nights are over. Turn the lights on to see where the guards were.'
-            : 'Three nights are over. The guards and results can now be decrypted by anyone. Reveal them with a proof; the contract replays every night and records your loot.',
+            : `Three nights are over. The guards and results can now be decrypted by anyone. Reveal them with a proof; the contract replays every night and records ${snap.role === 'thief' ? 'your' : "the thief's"} loot.`,
         ),
       );
       children.push(el('button', { class: 'btn primary big', disabled: busy || (backend.mode !== 'practice' && !wallet), onclick: () => void reveal() }, 'Turn the lights on'));

@@ -56,7 +56,7 @@ For each wing the contract builds, in the clear, a 128-bit table whose byte k is
 | Date | Milestone |
 |---|---|
 | 4 Dec | Form read; game designed; contract and engine written; 6 mock tests pass (done). |
-| by 6 Dec | Spike on Sepolia: deploy, a solo game, user decryption and reveal through the relayer, with timings. Needs Sepolia ETH (founder step 1). |
+| 4 Dec | Spike on Sepolia done: contract 0xAd99D3Dd5246b9ED495BcE6ac21d09948872DEAb; full solo games from the CLI and the web app, and a full duel from the web app (browser encryption, user decryption, public decryption and on-chain reveal). |
 | by 10 Dec | Web app playable end to end on Sepolia (solo); duel playable. |
 | by 12 Dec | Polish: onboarding, sound-free animations, mobile layout, README, docs, tests. GitHub Pages live (founder steps 3–4). |
 | 13 Dec | Freeze. Shot list and plain facts for the X thread handed over. |
@@ -65,7 +65,7 @@ For each wing the contract builds, in the clear, a 128-bit table whose byte k is
 
 ## 6. Risks
 
-- **Relayer latency on Sepolia.** Each night needs the transaction plus a user decryption. The night animation plays while the result is pending. Measure in the Sepolia spike.
+- **Relayer latency on Sepolia.** Measured: one block (7–30 s) plus 2.6–8.6 s until the result decrypts; 14–40 s from click to result. Public RPC nodes lag behind each other: reads are pinned to the block of the last write and decryptions retry.
 - **GitHub Pages has no COOP/COEP headers,** so the FHE WASM runs single-threaded. Solo play only decrypts; duel encryption is four 8-bit values. Acceptable; check load time.
 - **Judges need Sepolia ETH.** Gas is almost free on Sepolia today (about 0.000002 gwei); document a faucet in the README.
 - **The SDK moves fast** (@zama-fhe/sdk 3.9 on 3 Dec). Pin 3.8.0 (published 16 Nov).

@@ -41,7 +41,41 @@ export function heistAddress(): Address | null {
   return DEPLOYMENT.address ? getAddress(DEPLOYMENT.address) : null;
 }
 
-export const publicClient: PublicClient = createPublicClient({ chain: sepolia, transport: http(RPC_URL) });
+export const publicClient: PublicClient = createPublicClient({ chain: sepolia, transport: http(RPC_URL), pollingInterval: 1_000 });
+
+/** The block of this tab's last transaction: reads must not come from an older state. */
+let minBlock = 0n;
+
+/**
+ * Public RPC endpoints are load balanced, and a node behind the others can
+ * answer with the state from before our own transaction. Pin every read to a
+ * block at least as new as our last write, and retry nodes that lack it.
+ */
+async function freshBlock(): Promise<bigint> {
+  for (let i = 0; ; i++) {
+    const latest = await publicClient.getBlockNumber({ cacheTime: 0 });
+    if (latest >= minBlock || i >= 20) return latest > minBlock ? latest : minBlock;
+    await sleep(1500);
+  }
+}
+
+async function readAt<T>(blockNumber: bigint, functionName: string, args: readonly unknown[] = []): Promise<T> {
+  const address = requireAddress();
+  for (let i = 0; ; i++) {
+    try {
+      return (await publicClient.readContract({
+        address,
+        abi: heistAbi,
+        functionName: functionName as any,
+        args: args as any,
+        blockNumber,
+      })) as T;
+    } catch (e) {
+      if (i >= 6) throw e;
+      await sleep(1500);
+    }
+  }
+}
 
 export class Wallet {
   private constructor(
@@ -89,6 +123,7 @@ export class Wallet {
     say('Waiting for the block…');
     const receipt = await publicClient.waitForTransactionReceipt({ hash });
     if (receipt.status !== 'success') throw new Error('The transaction reverted.');
+    if (receipt.blockNumber > minBlock) minBlock = receipt.blockNumber;
     return { hash, logs: receipt.logs };
   }
 
@@ -179,12 +214,7 @@ export class ChainBackend implements Backend {
     const w = this.need();
     const address = requireAddress();
     say('Asking the network to open the guards and results…');
-    const handles = (await publicClient.readContract({
-      address,
-      abi: heistAbi,
-      functionName: 'revealHandles',
-      args: [this.gameId],
-    })) as Hex[];
+    const handles = await readAt<Hex[]>(await freshBlock(), 'revealHandles', [this.gameId]);
     let res: Awaited<ReturnType<typeof w.sdk.decryption.decryptPublicValues>> | null = null;
     for (let attempt = 0; !res; attempt++) {
       try {
@@ -207,9 +237,8 @@ export class ChainBackend implements Backend {
 }
 
 async function readSnapshot(gameId: bigint, wallet: Wallet | null, say: Say): Promise<Snapshot> {
-  const address = requireAddress();
-  const read = (functionName: string, args: readonly unknown[] = [gameId]) =>
-    publicClient.readContract({ address, abi: heistAbi, functionName: functionName as any, args: args as any }) as Promise<any>;
+  const block = await freshBlock();
+  const read = (functionName: string, args: readonly unknown[] = [gameId]) => readAt<any>(block, functionName, args);
   const [thief, curator, mode, stage, nightsPlayed] = (await read('gameInfo')) as [Address, Address, number, number, number];
   const pathsHex = (await read('paths')) as Hex[];
   const paths = pathsHex.slice(0, nightsPlayed).map((h) => Array.from(hexBytes(h)));

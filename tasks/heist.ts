@@ -72,11 +72,18 @@ task("heist:spike", "Play a full solo game end to end and time each step")
     const m = museum.BLACKOUT;
     const w = m.grid.width;
     const at = (x: number, y: number) => y * w + x;
-    const time = async <T>(label: string, f: () => Promise<T>): Promise<T> => {
+    const time = async <T>(label: string, f: () => Promise<T>, retries = 0): Promise<T> => {
       const t0 = Date.now();
-      const out = await f();
-      console.log(`${label}: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-      return out;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const out = await f();
+          console.log(`${label}: ${((Date.now() - t0) / 1000).toFixed(1)} s${attempt ? ` (${attempt} retries)` : ""}`);
+          return out;
+        } catch (e) {
+          if (attempt >= retries) throw e;
+          await new Promise((r) => setTimeout(r, 3000));
+        }
+      }
     };
 
     let gameId = BigInt(game);
@@ -102,18 +109,23 @@ task("heist:spike", "Play a full solo game end to end and time each step")
         const hcu = fhevm.computeTransactionHCU(rc);
         console.log(`  HCU global ${hcu.globalHCU}, depth ${hcu.maxHCUDepth}`);
       }
-      const handles = await heist.nightHandles(gameId);
+      // Public RPC endpoints are load balanced: wait until the node we hit has the new night.
+      let handles = await heist.nightHandles(gameId);
+      for (let i = 0; handles.spotted[n] === ethers.ZeroHash && i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 2000));
+        handles = await heist.nightHandles(gameId);
+      }
       const spotted = await time(`  user-decrypt spotted`, () =>
         fhevm.userDecryptEuint(FhevmType.euint8, handles.spotted[n]!, address, thief),
-      );
+      40);
       const loot = await time(`  user-decrypt loot`, () =>
         fhevm.userDecryptEuint(FhevmType.euint16, handles.loot, address, thief),
-      );
+      40);
       console.log(`  spotted ${spotted === 255n ? "never" : `at step ${spotted}`}, loot ${loot}`);
     }
 
     const handles = await heist.revealHandles(gameId);
-    const pub = await time("public decrypt (9 handles)", () => fhevm.publicDecrypt(handles));
+    const pub = await time("public decrypt (9 handles)", () => fhevm.publicDecrypt(handles), 40);
     const rc = await time("reveal (tx mined)", async () =>
       (await (await heist.reveal(gameId, pub.abiEncodedClearValues, pub.decryptionProof)).wait())!,
     );

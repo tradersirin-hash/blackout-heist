@@ -29,6 +29,21 @@ For each wing the contract builds, in the clear, a 128-bit table whose byte *k* 
 
 The cost does not depend on the path length. On the local FHE mock the most expensive night uses **2.49M HCU** of the 20M per-transaction limit (depth 1.09M of 5M) and about 0.6M gas.
 
+## On Sepolia
+
+Contract: [`0xAd99D3Dd5246b9ED495BcE6ac21d09948872DEAb`](https://sepolia.etherscan.io/address/0xAd99D3Dd5246b9ED495BcE6ac21d09948872DEAb). Measured on 4 December 2026, with full games played both from the command line and from the web app (solo and duel):
+
+| Step | Gas | Time |
+|---|---|---|
+| Start a solo heist (four encrypted random guards) | 1.96–2.06M | one block |
+| Open a duel (guards encrypted in the browser: 8.5 s) | 2.26M | one block |
+| Join a duel | 0.68M | one block |
+| A night | 0.55–1.58M | one block, then 2.6–8.6 s until the thief can decrypt the result |
+| The last night (also opens the game for public decryption) | 1.83–2.65M | as above |
+| Reveal: KMS proof checked on-chain, every night replayed | 0.83–1.10M | public decryption of 9 values in 3.5–4.6 s, then one block |
+
+From a click on "Sneak in" to the result on screen took 14–40 s, most of it waiting for the block.
+
 ## Repository
 
 | Path | What it is |
