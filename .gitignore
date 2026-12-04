@@ -1,0 +1,24 @@
+# dependencies and build output
+node_modules/
+artifacts/
+cache/
+fhevmTemp/
+types/
+dist/
+coverage/
+coverage.json
+web/dist/
+
+# keys and local settings: never commit
+.env
+.env.*
+!.env.example
+*.key
+deployments/localhost/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# founder-only notes
+FOUNDER_STEPS.md

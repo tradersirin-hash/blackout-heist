@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022"],
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "files": ["./hardhat.config.ts"],
+  "include": ["test/**/*.ts", "tasks/**/*.ts"],
+  "exclude": ["node_modules", "game", "scripts", "web"]
+}

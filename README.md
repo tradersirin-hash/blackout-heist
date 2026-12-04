@@ -1,0 +1,62 @@
+# Blackout Heist
+
+A museum heist in the dark. Four guards stand somewhere in the museum, one per wing, and where they stand is encrypted on-chain with fully homomorphic encryption (FHE). Nobody can read it: not the thief, not the chain. You get three nights to steal what you can.
+
+> This project is not audited, endorsed or operated by Zama. Use at your own risk.
+
+## How a game goes
+
+1. **Start a heist.** In solo mode the contract places the four guards with on-chain encrypted randomness. In a duel, a curator places them as encrypted input and invites a thief.
+2. **Plan a night.** Draw a path from the entrance through the dark museum. Paintings on your path are yours if nobody sees you. Guards' flashlights reach three cells and stop at walls and statues; glass cases block your feet, not their light.
+3. **Sneak.** The contract checks your path against the encrypted guard posts and stores the first step at which a flashlight caught you, still encrypted. Only you can decrypt it.
+4. **Learn.** "Seen at step 9" means something watches step 9 and nothing saw steps 0 to 8. The app keeps every guard layout that agrees with what you have learned and shades the floor with the chance of being seen.
+5. **Reveal.** After the third night the guard posts and results become publicly decryptable. Anyone can submit the decryption with its KMS proof; the contract checks the signatures, replays every night in the clear against the opened posts, and puts your loot on the leaderboard.
+
+## Why this needs encrypted state
+
+The game is the hidden guard layout. On a transparent chain the layout sits in storage for anyone to read. A commit-reveal scheme would need the curator, or a server, to come back after every night and say whether the thief was seen; they could lie or stall, and a solo game has nobody behind the guards at all. Here the chain answers each night on encrypted data, and only the thief learns the answer.
+
+| Value | Type | Thief | Curator (duel) | Everyone |
+|---|---|---|---|---|
+| Guard post per wing | `euint8` | no | yes | after the game |
+| First step seen, per night | `euint8` | yes | yes | after the game |
+| Paintings taken, loot | `euint16` | yes | yes | after the game |
+| Paths walked | `bytes` | public | public | public |
+
+## How a night is computed
+
+For each wing the contract builds, in the clear, a 128-bit table whose byte *k* is the first step at which a guard on post *k* would see the path (255 if never). Reading the guard's byte is a single encrypted shift by `post × 8`; the alarm is the minimum over the four wings. Loot is added with an encrypted `select` only if the thief was never seen.
+
+The cost does not depend on the path length. On the local FHE mock the most expensive night uses **2.49M HCU** of the 20M per-transaction limit (depth 1.09M of 5M) and about 0.6M gas.
+
+## Repository
+
+| Path | What it is |
+|---|---|
+| `contracts/BlackoutHeist.sol` | Solo and duel games, nights, reveal with `FHE.checkSignatures`, replay, leaderboard |
+| `contracts/MuseumData.sol` | The public floor plan, generated from `game/museum.ts` |
+| `game/` | The game engine in plain TypeScript: museum, rules, inference |
+| `scripts/` | Floor plan generator, balance statistics, key helper |
+| `tasks/heist.ts` | Hardhat tasks: deploy, and a full game end to end with timings |
+| `test/` | Contract tests on the FHE mock, cross-checked against the engine |
+
+## Run it
+
+Node 22.18 or newer.
+
+```bash
+npm install --ignore-scripts
+npm test                 # engine tests, then contract tests on the FHE mock
+npm run stats            # how risky each painting is, and how a careful thief scores
+npm run gen:museum       # regenerate contracts/MuseumData.sol after editing the floor plan
+```
+
+Sepolia: `npm run key:new` creates a dedicated test key outside the repository and prints its address; fund it from a Sepolia faucet, then `npm run deploy:sepolia` and `npm run spike:sepolia`.
+
+## Prior work
+
+The line-of-sight engine (`game/grid.ts`, `game/visibility.ts`) is copied, unchanged apart from a header, from **Sightlines**, an earlier puzzle game by the same author about placing guards so their lanterns light a museum. Everything else here (the heist rules, the encrypted contract, the inference and the web app) is new for this project.
+
+## License
+
+Apache-2.0. The FHEVM libraries used here keep their own licenses.
