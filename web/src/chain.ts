@@ -304,27 +304,54 @@ export async function readLeaderboard(): Promise<{ gameId: bigint; thief: Addres
   return rows.map((r) => ({ gameId: r.gameId, thief: r.thief, loot: Number(r.loot) }));
 }
 
-export async function readMyGames(account: Address): Promise<{ gameId: bigint; mode: Mode; stage: Stage; nights: number; role: Role }[]> {
+/** A game as a list row: public fields only, and the loot once the lights are on. */
+export type GameRow = { gameId: bigint; mode: Mode; stage: Stage; nights: number; thief: Address | null; curator: Address | null; loot: number | null };
+
+async function readGameRow(address: Address, gameId: bigint): Promise<GameRow> {
+  const [thief, curator, mode, stage, nights] = (await publicClient.readContract({
+    address,
+    abi: heistAbi,
+    functionName: 'gameInfo',
+    args: [gameId],
+  })) as readonly [Address, Address, number, number, number, bigint];
+  const st = STAGES[stage] ?? 'playing';
+  let loot: number | null = null;
+  if (st === 'revealed') {
+    const r = (await publicClient.readContract({ address, abi: heistAbi, functionName: 'revealed', args: [gameId] })) as { loot: number };
+    loot = Number(r.loot);
+  }
+  const none = (a: Address) => /^0x0+$/.test(a);
+  return {
+    gameId,
+    mode: mode === 1 ? 'duel' : 'solo',
+    stage: st,
+    nights,
+    thief: none(thief) ? null : thief,
+    curator: none(curator) ? null : curator,
+    loot,
+  };
+}
+
+export async function readMyGames(account: Address): Promise<(GameRow & { role: Role })[]> {
   const address = requireAddress();
   const ids = (await publicClient.readContract({ address, abi: heistAbi, functionName: 'gamesOf', args: [account] })) as readonly bigint[];
   const recent = [...ids].reverse().slice(0, 8);
+  const me = account.toLowerCase();
   return Promise.all(
     recent.map(async (gameId) => {
-      const [thief, , mode, stage, nights] = (await publicClient.readContract({
-        address,
-        abi: heistAbi,
-        functionName: 'gameInfo',
-        args: [gameId],
-      })) as readonly [Address, Address, number, number, number, bigint];
-      return {
-        gameId,
-        mode: (mode === 1 ? 'duel' : 'solo') as Mode,
-        stage: STAGES[stage] ?? 'playing',
-        nights,
-        role: (thief.toLowerCase() === account.toLowerCase() ? 'thief' : 'curator') as Role,
-      };
+      const row = await readGameRow(address, gameId);
+      return { ...row, role: (row.thief?.toLowerCase() === me ? 'thief' : 'curator') as Role };
     }),
   );
+}
+
+/** The newest games of every player, solo and duel, in any stage. */
+export async function readRecentGames(limit = 10): Promise<GameRow[]> {
+  const address = requireAddress();
+  const count = (await publicClient.readContract({ address, abi: heistAbi, functionName: 'gameCount' })) as bigint;
+  const ids: bigint[] = [];
+  for (let id = count; id >= 1n && ids.length < limit; id--) ids.push(id);
+  return Promise.all(ids.map((id) => readGameRow(address, id)));
 }
 
 /** One transaction in a game's life, from the contract's events. */

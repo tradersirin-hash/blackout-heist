@@ -4,7 +4,7 @@ import { LAYOUTS, cellRisk, pathSafety, possibleLayouts, postOdds } from '../../
 import { BLACKOUT, MAX_STEPS, NEVER, NIGHTS, POSTS_PER_WING, isWalkable, postCell, watchMasks } from '../../game/museum.ts';
 import { type Backend, PracticeBackend, type Snapshot } from './backend.ts';
 import { Board, WING_COLORS } from './board.ts';
-import { ChainBackend, type ChainEvent, EXPLORER, Wallet, heistAddress, readHistory, readLeaderboard, readMyGames, shortAddress } from './chain.ts';
+import { ChainBackend, type ChainEvent, EXPLORER, type GameRow, Wallet, heistAddress, readHistory, readLeaderboard, readMyGames, readRecentGames, shortAddress } from './chain.ts';
 import { el, fmtPct, plural } from './dom.ts';
 import { isNeighbour, safestRoute } from '../../game/planner.ts';
 
@@ -221,7 +221,7 @@ function myGamesBlock(): HTMLElement {
         el(
           'table',
           { class: 'table' },
-          el('tr', {}, ...['Game', 'Mode', 'You are', 'Nights', 'State', ''].map((t) => el('th', {}, t))),
+          el('tr', {}, ...['Game', 'Mode', 'You are', 'State', ''].map((t) => el('th', {}, t))),
           ...games.map((g) =>
             el(
               'tr',
@@ -229,8 +229,7 @@ function myGamesBlock(): HTMLElement {
               el('td', {}, `#${g.gameId}`),
               el('td', {}, g.mode),
               el('td', {}, g.role),
-              el('td', {}, `${g.nights} of ${NIGHTS}`),
-              el('td', {}, g.stage),
+              el('td', {}, stageText(g)),
               el('td', {}, el('a', { href: `#/game/${g.gameId}` }, g.stage === 'revealed' ? 'View' : 'Continue')),
             ),
           ),
@@ -1088,8 +1087,17 @@ function duelScreen(): void {
 
 function leaderboardScreen(): void {
   const body = el('div', { class: 'muted' }, 'Loading…');
-  page('leaderboard', el('h2', { class: 'section-title' }, 'Best solo heists'), body);
+  const recent = el('div', { class: 'muted' }, 'Loading…');
+  page(
+    'leaderboard',
+    el('h2', { class: 'section-title' }, 'Best solo heists'),
+    body,
+    el('h2', { class: 'section-title' }, 'Recent heists'),
+    el('p', { class: 'small muted' }, 'Every game is public. Open one to see its paths and its transactions on Etherscan, and, once the lights are on, to replay its nights. No wallet needed.'),
+    recent,
+  );
   if (!heistAddress()) {
+    recent.replaceChildren();
     body.replaceChildren('The contract is not deployed yet.');
     return;
   }
@@ -1109,6 +1117,37 @@ function leaderboardScreen(): void {
       );
     })
     .catch((e) => body.replaceChildren(errorText(e)));
+
+  readRecentGames()
+    .then((games) => {
+      if (games.length === 0) return recent.replaceChildren('No heists yet.');
+      recent.replaceChildren(
+        el(
+          'table',
+          { class: 'table' },
+          el('tr', {}, ...['Heist', 'Mode', 'Thief', 'State', ''].map((t) => el('th', {}, t))),
+          ...games.map((g) =>
+            el(
+              'tr',
+              {},
+              el('td', {}, `#${g.gameId}`),
+              el('td', {}, g.mode),
+              el('td', {}, g.thief ? shortAddress(g.thief) : '–'),
+              el('td', {}, stageText(g)),
+              el('td', {}, el('a', { href: `#/game/${g.gameId}` }, 'View')),
+            ),
+          ),
+        ),
+      );
+    })
+    .catch((e) => recent.replaceChildren(errorText(e)));
+}
+
+function stageText(g: GameRow): string {
+  if (g.stage === 'open') return 'waiting for a thief';
+  if (g.stage === 'playing') return `${g.nights} of ${NIGHTS} nights`;
+  if (g.stage === 'ended') return 'waiting for the lights';
+  return `lights on, ${g.loot ?? 0} stolen`;
 }
 
 function wait(ms: number): Promise<void> {

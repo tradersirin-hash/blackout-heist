@@ -59,7 +59,7 @@ sequenceDiagram
 
 ## Check a game yourself
 
-Every revealed game can be checked without trusting this website:
+Every revealed game can be checked without trusting this website. The Leaderboard page lists the newest games, solo and duel, and each one opens without a wallet.
 
 - **On-chain record.** A game's page lists its transactions on Etherscan: the start (four guards from `FHE.randEuint8`, or the curator's encrypted input), each night with its public path, and the reveal with its KMS proof.
 - **The contract's replay.** `reveal` refuses the decrypted values unless replaying the three public paths against the opened posts gives the same alarms, paintings and loot.
