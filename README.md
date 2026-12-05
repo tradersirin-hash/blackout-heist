@@ -31,6 +31,34 @@ For each wing the contract builds, in the clear, a 128-bit table whose byte *k* 
 
 The cost does not depend on the path length. On the local FHE mock the most expensive night uses **2.49M HCU** of the 20M per-transaction limit (depth 1.09M of 5M) and about 0.6M gas.
 
+```mermaid
+sequenceDiagram
+    participant T as Thief's browser
+    participant C as BlackoutHeist on Sepolia
+    participant Z as FHE coprocessors, relayer and KMS
+    participant A as Anyone
+    T->>C: sneak(game, path): the path is public
+    Note over C: four first-seen tables, built in the clear<br/>alarm = min over wings of shr(table, post x 8)<br/>loot grows by select(alarm == never, paintings)
+    C-->>Z: encrypted operations on the guard handles
+    Note over Z: compute on the ciphertexts
+    T->>Z: user decryption, signed with an EIP-712 permit
+    Z-->>T: "seen at step 9", readable by the thief only (ACL)
+    Note over T: drop the guard layouts that disagree, redraw the danger map
+    Note over C: after night 3 the posts, alarms and loot become publicly decryptable
+    A->>Z: public decryption of 9 values
+    Z-->>A: clear values and a KMS proof
+    A->>C: reveal(game, values, proof)
+    Note over C: FHE.checkSignatures, replay every night in the clear,<br/>revert on any mismatch, record the loot
+```
+
+## Check a game yourself
+
+Every revealed game can be checked without trusting this website:
+
+- **On-chain record.** A game's page lists its transactions on Etherscan: the start (four guards from `FHE.randEuint8`, or the curator's encrypted input), each night with its public path, and the reveal with its KMS proof.
+- **The contract's replay.** `reveal` refuses the decrypted values unless replaying the three public paths against the opened posts gives the same alarms, paintings and loot.
+- **The browser's replay.** "Replay the nights" walks each night again with the lights on, and the results card replays every night in the browser with the same engine (`game/heist.ts`) and marks it ✓ or ✗.
+
 ## On Sepolia
 
 Contract: [`0xAd99D3Dd5246b9ED495BcE6ac21d09948872DEAb`](https://sepolia.etherscan.io/address/0xAd99D3Dd5246b9ED495BcE6ac21d09948872DEAb). Measured on 4 December 2026, with full games played both from the command line and from the web app (solo and duel):
@@ -52,7 +80,7 @@ From a click on "Sneak in" to the result on screen took 14–40 s, most of it wa
 |---|---|
 | `contracts/BlackoutHeist.sol` | Solo and duel games, nights, reveal with `FHE.checkSignatures`, replay, leaderboard |
 | `contracts/MuseumData.sol` | The public floor plan, generated from `game/museum.ts` |
-| `game/` | The game engine in plain TypeScript: museum, rules, inference |
+| `game/` | The game engine in plain TypeScript: museum, rules, inference, route planner, and their tests |
 | `scripts/` | Floor plan generator, balance statistics, key helper |
 | `tasks/heist.ts` | Hardhat tasks: deploy, and a full game end to end with timings |
 | `test/` | Contract tests on the FHE mock, cross-checked against the engine |
@@ -64,7 +92,7 @@ Node 22.18 or newer.
 
 ```bash
 npm install --ignore-scripts
-npm test                 # engine tests, then contract tests on the FHE mock
+npm test                 # 10 engine tests, then 6 contract tests on the FHE mock
 npm run stats            # how risky each painting is, and how a careful thief scores
 npm run gen:museum       # regenerate contracts/MuseumData.sol after editing the floor plan
 ```

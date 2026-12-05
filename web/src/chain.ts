@@ -16,6 +16,7 @@ import {
   decodeEventLog,
   getAddress,
   http,
+  toHex,
 } from 'viem';
 import { sepolia } from 'viem/chains';
 import { NEVER } from '../../game/museum.ts';
@@ -324,6 +325,51 @@ export async function readMyGames(account: Address): Promise<{ gameId: bigint; m
       };
     }),
   );
+}
+
+/** One transaction in a game's life, from the contract's events. */
+export type ChainEvent = { kind: 'opened' | 'started' | 'joined' | 'night' | 'revealed'; night: number; tx: Hex };
+
+/** Public nodes answer at most 50,000 blocks per log query. */
+const LOG_WINDOW = 49_000n;
+
+/** Every transaction of one game, oldest first. */
+export async function readHistory(gameId: bigint): Promise<ChainEvent[]> {
+  const address = requireAddress();
+  const latest = await freshBlock();
+  const topic = `0x${gameId.toString(16).padStart(64, '0')}` as Hex;
+  const out: ChainEvent[] = [];
+  for (let from = BigInt(DEPLOYMENT.block); from <= latest; from += LOG_WINDOW) {
+    const to = from + LOG_WINDOW - 1n < latest ? from + LOG_WINDOW - 1n : latest;
+    let logs: { data: Hex; topics: [Hex, ...Hex[]]; transactionHash: Hex }[] = [];
+    for (let attempt = 0; ; attempt++) {
+      try {
+        logs = (await publicClient.request({
+          method: 'eth_getLogs',
+          params: [{ address, fromBlock: toHex(from), toBlock: toHex(to), topics: [null, topic] }],
+        })) as typeof logs;
+        break;
+      } catch (e) {
+        if (attempt >= 3) throw e;
+        await sleep(1500);
+      }
+    }
+    for (const log of logs) {
+      try {
+        const ev = decodeEventLog({ abi: heistAbi, data: log.data, topics: log.topics });
+        const args = ev.args as { mode?: number; night?: number };
+        const tx = log.transactionHash;
+        if (ev.eventName === 'DuelOpened') out.push({ kind: 'opened', night: 0, tx });
+        else if (ev.eventName === 'GameStarted') out.push({ kind: Number(args.mode) === 1 ? 'joined' : 'started', night: 0, tx });
+        else if (ev.eventName === 'NightPlayed') out.push({ kind: 'night', night: Number(args.night), tx });
+        else if (ev.eventName === 'GameRevealed') out.push({ kind: 'revealed', night: 0, tx });
+        // GameEnded shares its transaction with the last night.
+      } catch {
+        // Not one of ours.
+      }
+    }
+  }
+  return out;
 }
 
 function gameIdFrom(logs: any[], event: 'GameStarted' | 'DuelOpened'): bigint {

@@ -10,7 +10,7 @@
   "scripts": {
     "compile": "hardhat compile",
     "test": "npm run test:game && npm run test:contracts",
-    "test:game": "node --test game/test/engine.test.ts",
+    "test:game": "node --test \"game/test/*.test.ts\"",
     "test:contracts": "hardhat test",
     "gen:museum": "node scripts/gen-museum.ts",
     "key:new": "node scripts/new-key.mjs",

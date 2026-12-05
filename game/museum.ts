@@ -118,7 +118,8 @@ export function watchMasks(m: Museum): bigint[] {
 // The museum used by the game. 17 x 15 = 255 cells.
 // Four wings (one per corner), two rooms each, around a central gallery that
 // runs from the entrance up to the crown. The guard of a wing stands in one
-// of its two rooms.
+// of its two rooms. The two north wings share the long hall at the top, so
+// either north guard may be standing next to the crown.
 export const BLACKOUT_MUSEUM_ROWS = [
   '#################',
   '#1.a.aga9dgd.d.5#',

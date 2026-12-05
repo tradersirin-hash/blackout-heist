@@ -4,9 +4,9 @@ import { LAYOUTS, cellRisk, pathSafety, possibleLayouts, postOdds } from '../../
 import { BLACKOUT, MAX_STEPS, NEVER, NIGHTS, POSTS_PER_WING, isWalkable, postCell, watchMasks } from '../../game/museum.ts';
 import { type Backend, PracticeBackend, type Snapshot } from './backend.ts';
 import { Board, WING_COLORS } from './board.ts';
-import { ChainBackend, EXPLORER, Wallet, heistAddress, readLeaderboard, readMyGames, shortAddress } from './chain.ts';
+import { ChainBackend, type ChainEvent, EXPLORER, Wallet, heistAddress, readHistory, readLeaderboard, readMyGames, shortAddress } from './chain.ts';
 import { el, fmtPct, plural } from './dom.ts';
-import { isNeighbour, safestRoute } from './planner.ts';
+import { isNeighbour, safestRoute } from '../../game/planner.ts';
 
 const m = BLACKOUT;
 const masks = watchMasks(m);
@@ -324,13 +324,18 @@ function gameScreen(backend: Backend): void {
   let showPosts = true;
   let hover: number | null = null;
   let previewPost: number | null = null;
-  let thief: number | null = m.entrance;
+  let thief: number | null = snap.stage === 'revealed' ? null : m.entrance;
   let spottedCell: number | null = null;
   let alarm = 0;
   let lastNight: HTMLElement | null = null;
   let error: string | null = null;
   let statusText = '';
   let statusSince: number | null = null;
+  let history: ChainEvent[] | null = null;
+  let recordOpen = false;
+  /** While replaying a revealed game: how many earlier nights to draw, and what was stolen so far. */
+  let replayUpTo: number | null = null;
+  let replayStolen: number | null = null;
 
   const host = el('div', { class: 'board-host' });
   const hoverInfo = el('span', {});
@@ -455,13 +460,63 @@ function gameScreen(backend: Backend): void {
       hover,
       previewPost: snap.stage === 'revealed' ? null : previewPost,
       guards: snap.guards,
-      stolen: snap.stolen,
+      stolen: replayStolen ?? snap.stolen,
       thief,
       spotted: spottedCell,
       alarm,
       picking: false,
-      trails: snap.paths.map((p, i) => ({ path: p, spotted: snap.spotted[i] ?? null })),
+      trails: snap.paths.slice(0, replayUpTo ?? snap.paths.length).map((p, i) => ({ path: p, spotted: snap.spotted[i] ?? null })),
     });
+  }
+
+  /** The game's transactions on Etherscan, so anyone can check each step. */
+  function loadHistory(): void {
+    if (!(backend instanceof ChainBackend) || snap.gameId === null) return;
+    readHistory(snap.gameId)
+      .then((h) => {
+        history = h;
+        renderPanel();
+      })
+      .catch(() => {
+        // The record is a convenience; the game works without it.
+      });
+  }
+
+  /** Walk every night again with the lights on. */
+  async function replay(): Promise<void> {
+    const r = snap.revealed;
+    if (busy || !r) return;
+    busy = true;
+    error = null;
+    replayStolen = 0;
+    try {
+      for (let n = 0; n < snap.paths.length; n++) {
+        const p = snap.paths[n]!;
+        const seen = r.spotted[n] ?? NEVER;
+        replayUpTo = n;
+        lastNight = el('div', { class: 'hint' }, `Replaying night ${n + 1}…`);
+        renderPanel();
+        await animateNight(p, seen);
+        if (seen === NEVER) replayStolen |= paintingsOnPath(m, p);
+        replayUpTo = n + 1;
+        lastNight = el(
+          'div',
+          { class: `banner ${seen === NEVER ? 'free' : 'caught'}` },
+          seen === NEVER ? `Night ${n + 1}: unseen${takenText(p)}.` : `Night ${n + 1}: seen at step ${seen}${catcher(p, seen, r.posts)}.`,
+        );
+        spottedCell = null;
+        thief = null;
+        update();
+        await wait(1400);
+      }
+    } finally {
+      replayUpTo = null;
+      replayStolen = null;
+      thief = null;
+      spottedCell = null;
+      busy = false;
+      update();
+    }
   }
 
   function update(): void {
@@ -502,6 +557,7 @@ function gameScreen(backend: Backend): void {
       busy = false;
       setStatus('');
       update();
+      loadHistory();
     }
   }
 
@@ -522,6 +578,7 @@ function gameScreen(backend: Backend): void {
       busy = false;
       setStatus('');
       update();
+      loadHistory();
     }
   }
 
@@ -672,8 +729,15 @@ function gameScreen(backend: Backend): void {
       );
       children.push(el('button', { class: 'btn primary big', disabled: busy || (backend.mode !== 'practice' && !wallet), onclick: () => void reveal() }, 'Turn the lights on'));
     } else if (snap.stage === 'revealed') {
-      children.push(el('div', { class: 'hint' }, 'The lights are on: the four guards and what they saw are on the board.'));
-      children.push(el('button', { class: 'btn', onclick: () => resultsCard(snap, backend.mode) }, 'Show the results'));
+      if (!lastNight) children.push(el('div', { class: 'hint' }, 'The lights are on: the four guards and what they saw are on the board.'));
+      children.push(
+        el(
+          'div',
+          { class: 'row' },
+          el('button', { class: 'btn primary grow', disabled: busy, onclick: () => void replay() }, 'Replay the nights'),
+          el('button', { class: 'btn grow', disabled: busy, onclick: () => resultsCard(snap, backend.mode) }, 'Show the results'),
+        ),
+      );
     }
 
     // What the chain is doing right now, next to the buttons that started it.
@@ -703,6 +767,28 @@ function gameScreen(backend: Backend): void {
 
     if (backend.mode !== 'practice' && !wallet && snap.stage !== 'revealed') {
       children.push(el('button', { class: 'btn', onclick: async () => (await connect()) && loadGame(snap.gameId!) }, 'Connect wallet to play'));
+    }
+
+    // Every step of this game on Etherscan.
+    if (history && history.length) {
+      const record = el(
+        'details',
+        { class: 'record', open: recordOpen, ontoggle: () => (recordOpen = record.open) },
+        el('summary', {}, `On-chain record: ${plural(history.length, 'transaction')}`),
+        el(
+          'ul',
+          { class: 'plan-list' },
+          ...history.map((h) =>
+            el(
+              'li',
+              {},
+              el('span', {}, eventLabel(h, snap.mode)),
+              el('a', { href: `${EXPLORER}/tx/${h.tx}`, target: '_blank', rel: 'noopener', class: 'mono' }, `${h.tx.slice(0, 8)}…`),
+            ),
+          ),
+        ),
+      );
+      children.push(record);
     }
     panel.replaceChildren(...children);
   }
@@ -740,7 +826,34 @@ function gameScreen(backend: Backend): void {
   recompute();
   hoverText();
   update();
+  loadHistory();
   if (snap.role === 'thief' && snap.stage === 'playing' && snap.paths.length === 0) introOnce();
+}
+
+function eventLabel(h: ChainEvent, mode: string): string {
+  if (h.kind === 'opened') return 'Curator locked four encrypted guards';
+  if (h.kind === 'started') return 'Guards placed by encrypted randomness';
+  if (h.kind === 'joined') return 'Thief joined';
+  if (h.kind === 'night') return `Night ${h.night + 1}: path checked in the dark`;
+  return mode === 'duel' ? 'Guards opened with a KMS proof, nights replayed' : 'Guards opened with a KMS proof, nights replayed, loot recorded';
+}
+
+/** ", and took X, Y" for the paintings on an unseen path. */
+function takenText(p: readonly number[]): string {
+  const got = paintingsOnPath(m, p as number[]);
+  const names = m.paintings.filter((_, i) => (got >> i) & 1).map((q) => q.title);
+  return names.length ? `: took ${names.join(', ')}` : ', but empty-handed';
+}
+
+/** " by the north-west guard": who saw the thief at that step, given the opened posts. */
+function catcher(p: readonly number[], step: number, posts: readonly number[]): string {
+  const who: string[] = [];
+  for (let w = 0; w < 4; w++) {
+    const post = w * POSTS_PER_WING + posts[w]!;
+    if (((masks[p[step]!]! >> BigInt(post)) & 1n) === 1n) who.push(m.wingNames[w]!.toLowerCase().replace(' wing', ''));
+  }
+  if (who.length === 0) return '';
+  return ` by the ${who.join(' and ')} guard${who.length > 1 ? 's' : ''}`;
 }
 
 function toggle(label: string, on: boolean, change: (v: boolean) => void): HTMLElement {
@@ -784,23 +897,33 @@ function resultsCard(snap: Snapshot, mode: string): void {
   const lines = snap.paths.map((p, n) => {
     const replay = playNight(m, masks, p, r.posts);
     const ok = replay.spotted === r.spotted[n];
-    let who = '';
-    if (replay.spotted !== NEVER) {
-      for (let w = 0; w < 4; w++) {
-        const post = w * POSTS_PER_WING + r.posts[w]!;
-        if (((masks[p[replay.spotted]!]! >> BigInt(post)) & 1n) === 1n) {
-          who = ` by the ${m.wingNames[w]!.toLowerCase().replace(' wing', '')} guard`;
-          break;
-        }
-      }
-    }
     return el(
       'li',
       {},
-      el('span', {}, `Night ${n + 1}: `, replay.spotted === NEVER ? 'unseen' : `seen at step ${replay.spotted}${who}`),
+      el('span', {}, `Night ${n + 1}: `, replay.spotted === NEVER ? 'unseen' : `seen at step ${replay.spotted}${catcher(p, replay.spotted, r.posts)}`),
       el('span', { class: ok ? 'yes' : 'no' }, ok ? '✓ replayed' : '✗ mismatch'),
     );
   });
+  // A short line to paste anywhere: the nights as moons and flashlights, the loot and a link.
+  const here = `${location.origin}${location.pathname}`;
+  const share = [
+    `Blackout Heist ${mode === 'practice' ? '(practice)' : `#${snap.gameId}`}`,
+    `${r.spotted.slice(0, snap.paths.length).map((x) => (x === NEVER ? '🌑' : '🔦')).join(' ')}  ${r.loot.toLocaleString('en-US')} stolen`,
+    mode === 'practice' ? here : `${here}#/game/${snap.gameId}`,
+  ].join('\n');
+  const copy = el('button', { class: 'btn ghost' }, 'Copy result');
+  const manual = el('div', {});
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(share);
+      copy.textContent = 'Copied';
+    } catch {
+      // Some browsers and embedded views refuse the clipboard: let the player copy it by hand.
+      const box = el('textarea', { class: 'text share', readonly: true, rows: 3 }, share);
+      manual.replaceChildren(box);
+      box.select();
+    }
+  };
   const overlay = el(
     'div',
     { class: 'overlay', onclick: (e: Event) => e.target === overlay && close() },
@@ -823,8 +946,10 @@ function resultsCard(snap: Snapshot, mode: string): void {
         { class: 'row' },
         el('a', { class: 'btn primary', href: mode === 'practice' ? '#/play' : '#/leaderboard', onclick: close }, mode === 'practice' ? 'Play for real' : 'Leaderboard'),
         el('a', { class: 'btn', href: mode === 'practice' ? '#/practice' : '#/play', onclick: () => (close(), mode === 'practice' && route()) }, 'Play again'),
+        copy,
         el('button', { class: 'btn ghost', onclick: close }, 'Close'),
       ),
+      manual,
     ),
   );
   document.body.append(overlay);

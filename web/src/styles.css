@@ -489,7 +489,14 @@ button {
   padding: 0 5px;
   color: var(--muted);
 }
-input.text {
+textarea.share {
+  margin-top: 12px;
+  resize: none;
+  overflow: hidden;
+  line-height: 1.5;
+}
+input.text,
+textarea.text {
   width: 100%;
   background: var(--panel-2);
   color: var(--text);
@@ -548,6 +555,25 @@ input.text {
 .banner.free {
   background: rgba(95, 208, 143, 0.1);
   color: #b9f0cf;
+}
+.record {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 11px;
+  font-size: 13px;
+}
+.record summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.record[open] summary {
+  margin-bottom: 6px;
+}
+.record .plan-list {
+  font-size: 13px;
+}
+.mono {
+  font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 .disclaimer {
   margin-top: 36px;

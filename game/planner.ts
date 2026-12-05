@@ -1,6 +1,6 @@
 // Path helpers for planning a night.
 
-import { MAX_STEPS, type Museum, isWalkable } from '../../game/museum.ts';
+import { type Museum, isWalkable } from './museum.ts';
 
 function neighbours(m: Museum, c: number): number[] {
   const w = m.grid.width;
@@ -56,5 +56,3 @@ export function safestRoute(
   for (let c = to; c !== from; c = prev[c]!) out.unshift(c);
   return out;
 }
-
-export const STEP_LIMIT = MAX_STEPS;
