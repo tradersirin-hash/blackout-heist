@@ -75,7 +75,8 @@ For each wing the contract builds, in the clear, a 128-bit table whose byte k is
 
 The line-of-sight code (`game/grid.ts`, `game/visibility.ts`) is copied from Sightlines, a Reddit game by the same author entered in another hackathon. Disclose it in the README and the submission notes.
 
-## 8. If time allows
+## 8. Decided, and later
 
-- Pay the loot as an ERC-7984 confidential token minted from the encrypted loot (nobody sees how much a thief holds).
-- A daily museum (new floor plan per day) and a replay viewer for revealed games.
+- Loot as an ERC-7984 confidential token: decided against on 5 Dec. The reveal publishes the loot for verifiability, so a confidential token would hide nothing (README, "Why loot is not a confidential token"). The meaningful use, a duel with hidden ERC-7984 stakes, is left for later.
+- A replay viewer for revealed games: shipped on 5 Dec ("Replay the nights", the on-chain record).
+- Later: a daily museum (new floor plan per day).
