@@ -5,6 +5,8 @@
 //   npm run demo                 the player's key (player.key in the key folder)
 //   npm run demo -- curator      the curator's key (sepolia.key), to open a duel
 //   npm run demo -- --no-open    do not open the default browser
+//   npm run demo -- --director   the page plays a short heist, one step per press of N
+//                                (src/director.ts); you confirm in the demo wallet
 
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
@@ -16,6 +18,7 @@ if (role !== 'player' && role !== 'curator') {
   process.exit(1);
 }
 process.env.HEIST_DEMO_WALLET = role;
+if (args.includes('--director')) process.env.HEIST_DIRECTOR = '1';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const server = await createServer({

@@ -430,6 +430,36 @@ function gameScreen(backend: Backend): void {
   window.addEventListener('keydown', onKey);
   screenCleanup = () => window.removeEventListener('keydown', onKey);
 
+  // Development only: the demo's director (director.ts) plays through these, so
+  // whoever records the demo only confirms in the wallet. Builds drop this block.
+  if (import.meta.env.DEV) {
+    Object.assign(window, {
+      __heistDirector: {
+        gameId: snap.gameId,
+        ready: canPlan,
+        stage: () => snap.stage,
+        knowledge: () => ({ museum: m, masks, risk, layouts, stolen: snap.stolen }),
+        setPath: (p: number[]) => {
+          if (!canPlan()) return;
+          path = p;
+          error = null;
+          update();
+        },
+        sneak,
+        reveal,
+        replay,
+        openRecord: () => {
+          recordOpen = true;
+          renderPanel();
+        },
+      },
+    });
+    screenCleanup = () => {
+      window.removeEventListener('keydown', onKey);
+      Reflect.deleteProperty(window, '__heistDirector');
+    };
+  }
+
   function flash(t: string): void {
     error = t;
     renderPanel();

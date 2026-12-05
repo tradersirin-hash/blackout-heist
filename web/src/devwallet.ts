@@ -6,6 +6,7 @@
 //
 //   npm run demo                   the player's wallet; asks before every
 //                                  connection, network switch, permit and transaction
+//   npm run demo -- --director     the same, and director.ts plays a short heist
 //   ?devwallet=player | =curator   the same wallets, approving silently (for testing)
 //   &confirm                       ask anyway
 //   &start=mainnet                 begin on Ethereum mainnet, so the app has to switch
@@ -19,7 +20,7 @@ const ENDPOINT = '/__demo-wallet';
 const SEPOLIA = '0xaa36a7';
 
 type Ask = { title: string; lines: string[]; ok: string };
-type Config = { demo: string | null; accounts: Record<string, Address> };
+type Config = { demo: string | null; director: boolean; accounts: Record<string, Address> };
 
 const walletError = (code: number, message: string) => Object.assign(new Error(message), { code });
 
@@ -144,6 +145,7 @@ export async function installDevWallet(): Promise<boolean> {
   window.ethereum = provider;
   showBadge(address);
   console.info(`Demo wallet (${role}) ${address}`);
+  if (config.director) void import('./director.ts').then((d) => d.runDirector(address));
   return true;
 }
 

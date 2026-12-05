@@ -97,7 +97,7 @@ export function demoWallet(): Plugin {
             const { role, method, params = [] } = await readJson(req);
             if (method === 'config') {
               const addresses = Object.fromEntries(Object.entries(accounts).map(([r, a]) => [r, a.address]));
-              return send(200, { result: { demo, accounts: addresses } });
+              return send(200, { result: { demo, director: process.env.HEIST_DIRECTOR === '1', accounts: addresses } });
             }
             const account = accounts[role as Role];
             if (!account) return fail(400, 4100, `There is no ${role} test key.`);

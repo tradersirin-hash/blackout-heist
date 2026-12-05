@@ -22,8 +22,9 @@ if (!distArg && !checkRepo) {
   process.exit(2);
 }
 
-// Strings that only the demo wallet contains (src/devwallet.ts, demo-wallet.ts).
-const DEMO_WALLET_MARKERS = ['/__demo-wallet', 'x-demo-wallet', 'HEIST_DEMO_WALLET', 'installDevWallet', 'Demo wallet', 'player.key', 'sepolia.key'];
+// Strings that only the demo wallet and its director contain (src/devwallet.ts,
+// src/director.ts, demo-wallet.ts).
+const DEMO_WALLET_MARKERS = ['/__demo-wallet', 'x-demo-wallet', 'HEIST_DEMO_WALLET', 'installDevWallet', 'Demo wallet', 'player.key', 'sepolia.key', '__heistDirector', 'runDirector'];
 
 function loadSecrets() {
   const dir = process.env.HEIST_DEV_KEY_DIR ?? join(homedir(), '.secrets', 'blackout-heist');
