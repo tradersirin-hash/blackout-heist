@@ -452,6 +452,10 @@ function gameScreen(backend: Backend): void {
   }
 
   function draw(): void {
+    // With the lights on there is no danger to shade and no post to guess.
+    const lit = snap.stage === 'revealed';
+    toggles.hidden = lit;
+    (legend.firstElementChild as HTMLElement).hidden = lit;
     board.set({
       risk: showRisk && snap.stage !== 'revealed' ? risk : null,
       path,
@@ -496,6 +500,7 @@ function gameScreen(backend: Backend): void {
         replayUpTo = n;
         lastNight = el('div', { class: 'hint' }, `Replaying night ${n + 1}…`);
         renderPanel();
+        if (n === 0) showBoard();
         await animateNight(p, seen);
         if (seen === NEVER) replayStolen |= paintingsOnPath(m, p);
         replayUpTo = n + 1;
@@ -536,6 +541,7 @@ function gameScreen(backend: Backend): void {
       const result = next.spotted[night] ?? null;
       // Keep the old snapshot on screen until the thief has walked the night.
       setStatus('');
+      showBoard();
       await animateNight(sent, result);
       snap = next;
       lastNight = nightBanner(night, sent, result);
@@ -580,6 +586,11 @@ function gameScreen(backend: Backend): void {
       update();
       loadHistory();
     }
+  }
+
+  /** On a phone the panel sits under the board: bring the board back before the thief walks. */
+  function showBoard(): void {
+    if (host.getBoundingClientRect().top < 0) host.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   async function animateNight(p: number[], result: number | null): Promise<void> {
