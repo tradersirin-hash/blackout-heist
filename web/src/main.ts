@@ -437,14 +437,28 @@ function gameScreen(backend: Backend): void {
   }
 
   function hoverText(): void {
-    if (hover === null || !isWalkable(m, hover)) return hoverInfo.replaceChildren('Hover a cell to see its danger. Hover a post to see what a guard there would light.');
+    // With the lights on the guards are known, so say who lights a cell instead of guessing.
+    const known = snap.stage === 'revealed' && snap.guards ? snap.guards : null;
+    if (hover === null || !isWalkable(m, hover)) {
+      return hoverInfo.replaceChildren(
+        known ? 'Hover a cell to see which guard lights it.' : 'Hover a cell to see its danger. Hover a post to see what a guard there would light.',
+      );
+    }
     const x = hover % m.grid.width;
     const y = Math.floor(hover / m.grid.width);
-    const parts = [`Cell ${x},${y}: ${fmtPct(risk[hover]!)} chance a guard sees it`];
     const p = POST_OF_CELL.get(hover);
-    if (p !== undefined) {
-      const o = odds ? odds[p >> 4]![p & 15]! : 1 / POSTS_PER_WING;
-      parts.push(`${m.wingNames[p >> 4]} post, guard here: ${fmtPct(o)}`);
+    const parts: string[] = [];
+    if (known) {
+      const who = watchers(hover, known);
+      const stood = p !== undefined && known[p >> 4] === (p & 15);
+      const what = stood ? `the ${m.wingNames[p >> 4]!.toLowerCase().replace(' wing', '')} guard stood here` : who ? `lit by ${who}` : 'dark, no guard sees it';
+      parts.push(`Cell ${x},${y}: ${what}`);
+    } else {
+      parts.push(`Cell ${x},${y}: ${fmtPct(risk[hover]!)} chance a guard sees it`);
+      if (p !== undefined) {
+        const o = odds ? odds[p >> 4]![p & 15]! : 1 / POSTS_PER_WING;
+        parts.push(`${m.wingNames[p >> 4]} post, guard here: ${fmtPct(o)}`);
+      }
     }
     const painting = m.paintings.find((q) => q.cell === hover);
     if (painting) parts.push(`${painting.title} (${painting.value})`);
@@ -857,14 +871,20 @@ function takenText(p: readonly number[]): string {
 }
 
 /** " by the north-west guard": who saw the thief at that step, given the opened posts. */
-function catcher(p: readonly number[], step: number, posts: readonly number[]): string {
+/** "the north-east guard", or "the north-west and north-east guards": who lights this cell. */
+function watchers(cell: number, posts: readonly number[]): string {
   const who: string[] = [];
   for (let w = 0; w < 4; w++) {
     const post = w * POSTS_PER_WING + posts[w]!;
-    if (((masks[p[step]!]! >> BigInt(post)) & 1n) === 1n) who.push(m.wingNames[w]!.toLowerCase().replace(' wing', ''));
+    if (((masks[cell]! >> BigInt(post)) & 1n) === 1n) who.push(m.wingNames[w]!.toLowerCase().replace(' wing', ''));
   }
   if (who.length === 0) return '';
-  return ` by the ${who.join(' and ')} guard${who.length > 1 ? 's' : ''}`;
+  return `the ${who.join(' and ')} guard${who.length > 1 ? 's' : ''}`;
+}
+
+function catcher(p: readonly number[], step: number, posts: readonly number[]): string {
+  const who = watchers(p[step]!, posts);
+  return who ? ` by ${who}` : '';
 }
 
 function toggle(label: string, on: boolean, change: (v: boolean) => void): HTMLElement {
