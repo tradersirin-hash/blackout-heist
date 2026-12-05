@@ -87,10 +87,10 @@ From a click on "Sneak in" to the result on screen took 14–40 s, most of it wa
 | `contracts/BlackoutHeist.sol` | Solo and duel games, nights, reveal with `FHE.checkSignatures`, replay, leaderboard |
 | `contracts/MuseumData.sol` | The public floor plan, generated from `game/museum.ts` |
 | `game/` | The game engine in plain TypeScript: museum, rules, inference, route planner, and their tests |
-| `scripts/` | Floor plan generator, balance statistics, key helper |
+| `scripts/` | Floor plan generator, balance statistics, key helper, key leak check |
 | `tasks/heist.ts` | Hardhat tasks: deploy, and a full game end to end with timings |
 | `test/` | Contract tests on the FHE mock, cross-checked against the engine |
-| `web/` | The game in the browser: Vite, viem and the Zama SDK (`@zama-fhe/sdk`) |
+| `web/` | The game in the browser: Vite, viem and the Zama SDK (`@zama-fhe/sdk`), and the dev server's demo wallet |
 
 ## Run it
 
@@ -98,7 +98,7 @@ Node 22.18 or newer.
 
 ```bash
 npm install --ignore-scripts
-npm test                 # 10 engine tests, then 8 contract tests on the FHE mock
+npm test                 # key leak check, 10 engine tests, then 8 contract tests on the FHE mock
 npm run stats            # how risky each painting is, and how a careful thief scores
 npm run gen:museum       # regenerate contracts/MuseumData.sol after editing the floor plan
 ```
@@ -109,10 +109,13 @@ The web app:
 cd web
 npm install --ignore-scripts
 npm run dev              # http://localhost:5173; practice mode needs no wallet
-npm run build            # static site in web/dist
+npm run demo             # the same, on 127.0.0.1, with a demo wallet (below)
+npm run build            # static site in web/dist, then the key leak check
 ```
 
 In the browser, results are decrypted with the Zama SDK: the first time, the player signs an EIP-712 permit so that only their address can read their results. Duel guards are encrypted in the browser before they are sent. The practice mode runs the same rules with guards placed by the browser, so players can learn the game without a wallet.
+
+**Demo wallet.** For rehearsals and screen recordings without a wallet extension, `npm run demo` serves the game with a demo wallet that signs with a local Sepolia test key (`~/.secrets/blackout-heist/player.key`, or `npm run demo -- curator` for `sepolia.key`). The key stays in the dev server process (`web/demo-wallet.ts`) and never reaches the page. The page shows each connection, permit and transaction in a "Demo wallet" dialog and waits for Confirm. The dev server answers only the page on this computer, and only sends calls to the BlackoutHeist contract. None of this is part of a build: every web build ends with `scripts/check-no-keys.mjs`, which fails if a local key or the demo wallet's code turns up in `web/dist`, and `npm test` runs the same key check over the repository.
 
 Sepolia: `npm run key:new` creates a dedicated test key outside the repository and prints its address; fund it from a Sepolia faucet, then `npm run deploy:sepolia` and `npm run spike:sepolia`.
 

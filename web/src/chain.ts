@@ -23,8 +23,9 @@ import { NEVER } from '../../game/museum.ts';
 import { heistAbi } from './abi.ts';
 import type { Backend, Mode, Reveal, Role, Say, Snapshot, Stage } from './backend.ts';
 import { DEPLOYMENT } from './deployment.ts';
+import { RPC_URL } from './network.ts';
 
-export const RPC_URL = 'https://ethereum-sepolia-rpc.publicnode.com';
+export { RPC_URL };
 export const EXPLORER = 'https://sepolia.etherscan.io';
 const STAGES: Stage[] = ['open', 'open', 'playing', 'ended', 'revealed'];
 const ZERO = `0x${'0'.repeat(64)}` as Hex;

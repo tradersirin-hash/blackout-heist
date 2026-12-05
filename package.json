@@ -9,13 +9,15 @@
   },
   "scripts": {
     "compile": "hardhat compile",
-    "test": "npm run test:game && npm run test:contracts",
+    "test": "npm run check:keys && npm run test:game && npm run test:contracts",
     "test:game": "node --test \"game/test/*.test.ts\"",
     "test:contracts": "hardhat test",
+    "check:keys": "node scripts/check-no-keys.mjs --repo --dist web/dist",
     "gen:museum": "node scripts/gen-museum.ts",
     "key:new": "node scripts/new-key.mjs",
     "deploy:sepolia": "hardhat heist:deploy --network sepolia",
     "spike:sepolia": "hardhat heist:spike --network sepolia",
+    "demo": "npm --prefix web run demo --",
     "stats": "node scripts/museum-stats.ts",
     "abi": "hardhat compile && node scripts/export-abi.ts"
   },

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "demo": "node scripts/demo.mjs",
+    "build": "tsc --noEmit && vite build && node ../scripts/check-no-keys.mjs --dist dist",
     "preview": "vite preview"
   },
   "dependencies": {
