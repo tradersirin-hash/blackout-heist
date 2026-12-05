@@ -19,6 +19,27 @@ export function loadGame(): Promise<{
   ]).then(([museum, heist]) => ({ museum, heist }));
 }
 
+/**
+ * Publicly decrypt reveal handles. A repeated night, or a game that never passes a painting,
+ * repeats a handle. The KMS signs one value per handle, in order, and the Zama SDK encodes them
+ * that way; the plugin keys its clear values by handle, so its own encoding drops the repeats.
+ * With repeats, the values are encoded here, one per handle.
+ */
+export async function publicOpen(
+  { fhevm, ethers }: Pick<HardhatRuntimeEnvironment, "fhevm" | "ethers">,
+  handles: readonly string[],
+): Promise<{ cleartexts: string; proof: string }> {
+  const pub = await fhevm.publicDecrypt([...handles]);
+  if (new Set(handles).size === handles.length) return { cleartexts: pub.abiEncodedClearValues, proof: pub.decryptionProof };
+  const values = handles.map((h) => {
+    const v = pub.clearValues[h as `0x${string}`];
+    if (v === undefined) throw new Error(`No clear value for ${h}`);
+    return BigInt(v as bigint | number | boolean);
+  });
+  const cleartexts = ethers.AbiCoder.defaultAbiCoder().encode(handles.map(() => "uint256"), values);
+  return { cleartexts, proof: pub.decryptionProof };
+}
+
 function deploymentFile(network: string): string {
   return join(__dirname, "..", "deployments", `${network}.json`);
 }
@@ -125,9 +146,9 @@ task("heist:spike", "Play a full solo game end to end and time each step")
     }
 
     const handles = await heist.revealHandles(gameId);
-    const pub = await time("public decrypt (9 handles)", () => fhevm.publicDecrypt(handles), 40);
+    const pub = await time("public decrypt (9 handles)", () => publicOpen(hre, handles), 40);
     const rc = await time("reveal (tx mined)", async () =>
-      (await (await heist.reveal(gameId, pub.abiEncodedClearValues, pub.decryptionProof)).wait())!,
+      (await (await heist.reveal(gameId, pub.cleartexts, pub.proof)).wait())!,
     );
     console.log(`  gas ${rc.gasUsed}`);
     const r = await heist.revealed(gameId);

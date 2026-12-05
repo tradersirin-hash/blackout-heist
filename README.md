@@ -98,7 +98,7 @@ Node 22.18 or newer.
 
 ```bash
 npm install --ignore-scripts
-npm test                 # 10 engine tests, then 6 contract tests on the FHE mock
+npm test                 # 10 engine tests, then 8 contract tests on the FHE mock
 npm run stats            # how risky each painting is, and how a careful thief scores
 npm run gen:museum       # regenerate contracts/MuseumData.sol after editing the floor plan
 ```

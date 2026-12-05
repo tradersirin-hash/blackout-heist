@@ -2,7 +2,7 @@ import { FhevmType } from "@fhevm/hardhat-plugin";
 import type { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
 import { expect } from "chai";
 import { ethers, fhevm } from "hardhat";
-import { loadGame } from "../tasks/heist";
+import { loadGame, publicOpen } from "../tasks/heist";
 
 type Game = Awaited<ReturnType<typeof loadGame>>;
 type Heist = Awaited<ReturnType<typeof deploy>>;
@@ -67,6 +67,11 @@ async function gameIdFrom(heist: Heist, tx: Promise<any>, event: string): Promis
   const rc = await (await tx).wait();
   const ev = rc!.logs.map((l: any) => heist.interface.parseLog(l)).find((e: any) => e?.name === event);
   return ev!.args.gameId as bigint;
+}
+
+/** Open a game's nine reveal handles, as anyone would after the last night. */
+async function openAll(heist: Heist, gameId: bigint): Promise<{ cleartexts: string; proof: string }> {
+  return publicOpen({ fhevm, ethers }, [...(await heist.revealHandles(gameId))]);
 }
 
 describe("BlackoutHeist", function () {
@@ -149,8 +154,8 @@ describe("BlackoutHeist", function () {
       const info = await heist.gameInfo(gameId);
       expect(info.stage).to.equal(3n); // Ended
 
-      const pub = await fhevm.publicDecrypt(await heist.revealHandles(gameId));
-      await expect(heist.connect(stranger).reveal(gameId, pub.abiEncodedClearValues, pub.decryptionProof)).to.emit(
+      const pub = await openAll(heist, gameId);
+      await expect(heist.connect(stranger).reveal(gameId, pub.cleartexts, pub.proof)).to.emit(
         heist,
         "GameRevealed",
       );
@@ -182,6 +187,42 @@ describe("BlackoutHeist", function () {
       for (let n = 0; n < 3; n++) await (await heist.connect(thief).sneak(gameId, path)).wait();
       await expect(heist.connect(thief).sneak(gameId, path)).to.be.revertedWithCustomError(heist, "WrongStage");
       await expect(heist.sneak(999, path)).to.be.revertedWithCustomError(heist, "NoSuchGame");
+    });
+
+    it("keeps the guards closed until the last night and refuses changed results", async function () {
+      const m = game.museum.BLACKOUT;
+      const gameId = await gameIdFrom(heist, heist.connect(thief).startSolo(), "GameStarted");
+      const path = hex(route(game, m.entrance, m.paintings[8]!.cell));
+
+      // Nobody can open the guards in the middle of a game, and the thief cannot read them at all.
+      for (let n = 0; n < 2; n++) await (await heist.connect(thief).sneak(gameId, path)).wait();
+      let early = false;
+      try {
+        await fhevm.publicDecrypt(await heist.revealHandles(gameId));
+      } catch {
+        early = true;
+      }
+      expect(early).to.equal(true);
+      let peeked = false;
+      try {
+        await fhevm.userDecryptEuint(FhevmType.euint8, (await heist.postHandles(gameId))[0]!, address, thief);
+      } catch {
+        peeked = true;
+      }
+      expect(peeked).to.equal(true);
+
+      // After the last night anyone can open them, but only with the values the KMS signed.
+      await (await heist.connect(thief).sneak(gameId, path)).wait();
+      const { cleartexts, proof } = await openAll(heist, gameId);
+      const words = ethers.getBytes(cleartexts);
+      const forged = Uint8Array.from(words);
+      forged[31] = (forged[31]! + 1) % 16; // move the north-west guard by one post
+      await expect(heist.connect(stranger).reveal(gameId, forged, proof)).to.be.reverted;
+      await expect(heist.connect(stranger).reveal(gameId, words, proof)).to.emit(heist, "GameRevealed");
+      await expect(heist.connect(stranger).reveal(gameId, words, proof)).to.be.revertedWithCustomError(
+        heist,
+        "WrongStage",
+      );
     });
   });
 
@@ -228,6 +269,36 @@ describe("BlackoutHeist", function () {
       expect(await fhevm.userDecryptEuint(FhevmType.euint16, handles.loot, address, thief)).to.equal(
         BigInt(game.heist.lootOf(m, stolen)),
       );
+    });
+
+    it("never lets the curator play the thief, reveals repeated nights, and keeps duels off the solo leaderboard", async function () {
+      const m = game.museum.BLACKOUT;
+      const input = fhevm.createEncryptedInput(address, curator.address);
+      for (const p of [1, 2, 3, 4]) input.add8(p);
+      const enc = await input.encrypt();
+      const posts = [enc.handles[0]!, enc.handles[1]!, enc.handles[2]!, enc.handles[3]!] as const;
+      await expect(heist.connect(curator).openDuel(posts, enc.inputProof, curator.address)).to.be.revertedWithCustomError(
+        heist,
+        "CuratorCannotSteal",
+      );
+
+      // Open to anyone: the curator still cannot take the thief's seat.
+      const gameId = await gameIdFrom(heist, heist.connect(curator).openDuel(posts, enc.inputProof, ethers.ZeroAddress), "DuelOpened");
+      // One step and back out, three times: no painting, and the same answer every night.
+      const path = hex([m.entrance, m.entrance - m.grid.width]);
+      await expect(heist.connect(curator).joinDuel(gameId)).to.be.revertedWithCustomError(heist, "CuratorCannotSteal");
+      await expect(heist.connect(stranger).sneak(gameId, path)).to.be.revertedWithCustomError(heist, "WrongStage");
+      await (await heist.connect(stranger).joinDuel(gameId)).wait();
+      await expect(heist.connect(thief).joinDuel(gameId)).to.be.revertedWithCustomError(heist, "WrongStage");
+      await expect(heist.connect(curator).sneak(gameId, path)).to.be.revertedWithCustomError(heist, "NotYourGame");
+
+      for (let n = 0; n < 3; n++) await (await heist.connect(stranger).sneak(gameId, path)).wait();
+      const handles = await heist.revealHandles(gameId);
+      expect(new Set(handles).size).to.be.lessThan(handles.length); // repeated handles still reveal
+      const { cleartexts, proof } = await openAll(heist, gameId);
+      await expect(heist.reveal(gameId, cleartexts, proof)).to.emit(heist, "GameRevealed");
+      expect((await heist.revealed(gameId)).posts.map(Number)).to.deep.equal([1, 2, 3, 4]);
+      expect(await heist.leaderboard()).to.have.length(0);
     });
   });
 
