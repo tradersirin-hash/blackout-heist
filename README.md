@@ -25,6 +25,12 @@ The game is the hidden guard layout. On a transparent chain the layout sits in s
 | Paintings taken, loot | `euint16` | yes | yes | after the game |
 | Paths walked | `bytes` | public | public | public |
 
+### Why loot is not a confidential token
+
+Loot stays an encrypted counter in the contract and is not minted as an ERC-7984 confidential token, on purpose. The secret in this game only has to last until the lights come on: at the reveal the guard posts, the alarms and the loot are all opened so that anyone can check the result, and the leaderboard is public. A confidential token would wrap a number the reveal publishes anyway, and it would add approvals and transfers without hiding anything.
+
+A confidential token would protect something real in a duel with a hidden wager, where both players stake an amount the other never sees and the winner takes both stakes. That needs its own win rules and a test token, so it is left for later.
+
 ## How a night is computed
 
 For each wing the contract builds, in the clear, a 128-bit table whose byte *k* is the first step at which a guard on post *k* would see the path (255 if never). Reading the guard's byte is a single encrypted shift by `post × 8`; the alarm is the minimum over the four wings. Loot is added with an encrypted `select` only if the thief was never seen.
