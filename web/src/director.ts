@@ -89,9 +89,10 @@ async function night(which: (id: bigint | null) => boolean): Promise<void> {
 
 export async function runDirector(account: Address): Promise<void> {
   const mine = await readMyGames(account).catch(() => []);
+  // The oldest prepared heist first, so that retakes use the spare heists in the order they were prepared.
   const prepared = mine
     .filter((g) => g.mode === 'solo' && g.role === 'thief' && g.stage === 'playing' && g.nights === 2)
-    .sort((a, b) => (a.gameId < b.gameId ? 1 : -1))[0]?.gameId;
+    .sort((a, b) => (a.gameId < b.gameId ? -1 : 1))[0]?.gameId;
   console.info(prepared ? `Director: ready; the prepared heist is #${prepared}.` : 'Director: ready; no prepared heist, all three nights will be played.');
 
   await next();
