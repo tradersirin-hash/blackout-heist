@@ -6,7 +6,8 @@
 //   npm run demo -- curator      the curator's key (sepolia.key), to open a duel
 //   npm run demo -- --no-open    do not open the default browser
 //   npm run demo -- --director   the page plays a short heist, one step per press of N
-//                                (src/director.ts); you confirm in the demo wallet
+//                                (src/director.ts); you confirm in the demo wallet. Each
+//                                take's timeline goes to video/takes/, for captions
 
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';

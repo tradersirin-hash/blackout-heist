@@ -11,6 +11,11 @@
 //
 // Without a prepared heist, nights 2 and 3 of the new heist take two presses each
 // (plan, sneak) in place of N5 to N7, and every later step comes one press later.
+//
+// The director also keeps the take's timeline for the video's captions: when each N
+// was pressed, when each wallet question opened and closed, and when each result
+// showed. The dev server saves it to video/takes/ after every mark (demo-wallet.ts),
+// so a take that stops early still has one.
 
 import type { Address } from 'viem';
 import { lootOf, paintingsOnPath } from '../../game/heist.ts';
@@ -36,6 +41,30 @@ const hooks = () => (window as unknown as { __heistDirector?: Hooks }).__heistDi
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 let step = 0;
 
+const started = Date.now();
+const t0 = performance.now();
+const marks: { at: number; what: string }[] = [];
+let prepared: bigint | undefined;
+let saving: Promise<void> = Promise.resolve();
+
+/** Notes what just happened, in seconds since the director started, and saves the timeline. */
+function mark(what: string): void {
+  const at = Math.round(performance.now() - t0) / 1000;
+  marks.push({ at, what });
+  console.info(`Director: ${what} at ${at.toFixed(1)} s`);
+  const log = { started, prepared: prepared?.toString() ?? null, marks: [...marks] };
+  saving = saving.then(() =>
+    fetch('/__demo-wallet', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-demo-wallet': '1' },
+      body: JSON.stringify({ role: null, method: 'director_log', params: [log] }),
+    }).then(
+      () => undefined,
+      () => console.warn('Director: could not save the timeline.'),
+    ),
+  );
+}
+
 /** Waits for N or Page Down. */
 function next(): Promise<void> {
   return new Promise((ok) => {
@@ -44,7 +73,7 @@ function next(): Promise<void> {
       e.preventDefault();
       window.removeEventListener('keydown', onKey);
       step++;
-      console.info(`Director: step ${step}`);
+      mark(`step ${step}`);
       ok();
     };
     window.addEventListener('keydown', onKey);
@@ -85,15 +114,21 @@ async function night(which: (id: bigint | null) => boolean): Promise<void> {
   planBest(await game(which));
   await next();
   await hooks()?.sneak();
+  mark('night shown');
 }
 
 export async function runDirector(account: Address): Promise<void> {
+  window.addEventListener('demo-wallet', (e) => {
+    const { phase, ok } = (e as CustomEvent<{ phase: string; ok: string }>).detail;
+    mark(`wallet ${phase} ${ok}`);
+  });
   const mine = await readMyGames(account).catch(() => []);
   // The oldest prepared heist first, so that retakes use the spare heists in the order they were prepared.
-  const prepared = mine
+  prepared = mine
     .filter((g) => g.mode === 'solo' && g.role === 'thief' && g.stage === 'playing' && g.nights === 2)
     .sort((a, b) => (a.gameId < b.gameId ? -1 : 1))[0]?.gameId;
   console.info(prepared ? `Director: ready; the prepared heist is #${prepared}.` : 'Director: ready; no prepared heist, all three nights will be played.');
+  mark('ready');
 
   await next();
   location.hash = '#/play';
@@ -118,12 +153,14 @@ export async function runDirector(account: Address): Promise<void> {
   await next();
   await until(() => hooks()?.stage() === 'ended', 'the third night');
   await hooks()!.reveal();
+  mark('lights on');
 
   await next();
   for (const b of document.querySelectorAll<HTMLButtonElement>('button')) if (b.textContent === 'Close') b.click();
   await hooks()?.replay();
+  mark('replayed');
 
   await next();
   hooks()?.openRecord();
-  console.info('Director: done.');
+  mark('done');
 }

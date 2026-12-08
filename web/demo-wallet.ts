@@ -5,7 +5,7 @@
 // endpoint, which signs it. `apply: 'serve'` keeps the plugin out of every build, and
 // scripts/check-no-keys.mjs fails the build if a key or this endpoint shows up there.
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -19,6 +19,22 @@ import { RPC_URL } from './src/network.ts';
 const ENDPOINT = '/__demo-wallet';
 const KEY_FILES = { player: 'player.key', curator: 'sepolia.key' } as const;
 type Role = keyof typeof KEY_FILES;
+
+type Mark = { at: number; what: string };
+type Timeline = { started: number; prepared: string | null; marks: Mark[] };
+
+/** The director's timeline of a take (src/director.ts), checked before it is written. */
+function timeline(log: any): Timeline | null {
+  if (!log || !Number.isSafeInteger(log.started) || log.started <= 0) return null;
+  if (log.prepared !== null && !/^\d{1,20}$/.test(String(log.prepared))) return null;
+  if (!Array.isArray(log.marks) || log.marks.length > 1000) return null;
+  const marks: Mark[] = [];
+  for (const m of log.marks) {
+    if (typeof m?.at !== 'number' || !Number.isFinite(m.at) || typeof m.what !== 'string' || !/^[a-z0-9 ]{1,40}$/i.test(m.what)) return null;
+    marks.push({ at: m.at, what: m.what });
+  }
+  return { started: log.started, prepared: log.prepared, marks };
+}
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -98,6 +114,16 @@ export function demoWallet(): Plugin {
             if (method === 'config') {
               const addresses = Object.fromEntries(Object.entries(accounts).map(([r, a]) => [r, a.address]));
               return send(200, { result: { demo, director: process.env.HEIST_DIRECTOR === '1', accounts: addresses } });
+            }
+            if (method === 'director_log') {
+              // One file per take in video/takes/ (ignored by git), named after when the take began.
+              const log = process.env.HEIST_DIRECTOR === '1' ? timeline(params[0]) : null;
+              if (!log) return fail(400, -32602, 'Not a director timeline.');
+              const dir = join(server.config.root, '..', 'video', 'takes');
+              mkdirSync(dir, { recursive: true });
+              const name = `take-${new Date(log.started).toISOString().replace(/[:.]/g, '-')}.json`;
+              writeFileSync(join(dir, name), `${JSON.stringify(log, null, 2)}\n`);
+              return send(200, { result: name });
             }
             const account = accounts[role as Role];
             if (!account) return fail(400, 4100, `There is no ${role} test key.`);

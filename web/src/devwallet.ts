@@ -283,9 +283,12 @@ function confirmDialog(ask: Ask): Promise<boolean> {
     box.append(kicker, title, ...lines, row);
     back.append(box);
 
+    // The director (director.ts) times each wallet question for the demo video's captions.
+    const tell = (phase: 'open' | 'close') => window.dispatchEvent(new CustomEvent('demo-wallet', { detail: { phase, ok: ask.ok } }));
     const done = (answer: boolean) => {
       document.removeEventListener('keydown', onKey);
       back.remove();
+      tell('close');
       resolve(answer);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -296,5 +299,6 @@ function confirmDialog(ask: Ask): Promise<boolean> {
     document.addEventListener('keydown', onKey);
     document.body.append(back);
     ok.focus();
+    tell('open');
   });
 }
