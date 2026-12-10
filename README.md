@@ -8,7 +8,7 @@ Zama's Mainnet Season 5 asks for a game that "only works because its state can s
 
 **Play:** https://tradersirin-hash.github.io/blackout-heist/ on Sepolia, with any browser wallet and a little Sepolia ETH from a [faucet](https://cloud.google.com/application/web3/faucet/ethereum/sepolia). The practice mode needs no wallet.
 
-**Contract:** [`0xAd99D3Dd5246b9ED495BcE6ac21d09948872DEAb`](https://sepolia.etherscan.io/address/0xAd99D3Dd5246b9ED495BcE6ac21d09948872DEAb) on Sepolia · **Tests:** 18 (10 engine tests, 8 contract tests on the FHE mock), run on every push
+**Contract:** [`0xAd99D3Dd5246b9ED495BcE6ac21d09948872DEAb`](https://sepolia.etherscan.io/address/0xAd99D3Dd5246b9ED495BcE6ac21d09948872DEAb) on Sepolia, source verified on [Sourcify](https://repo.sourcify.dev/11155111/0xAd99D3Dd5246b9ED495BcE6ac21d09948872DEAb) and [Blockscout](https://eth-sepolia.blockscout.com/address/0xAd99D3Dd5246b9ED495BcE6ac21d09948872DEAb?tab=contract) · **Tests:** 18 (10 engine tests, 8 contract tests on the FHE mock), run on every push
 
 ## Season 5 criteria, and where to check them
 
