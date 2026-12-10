@@ -2,9 +2,24 @@
 
 A museum heist in the dark. Four guards stand somewhere in the museum, one per wing, and where they stand is encrypted on-chain with fully homomorphic encryption (FHE). Nobody can read it: not the thief, not the chain. You get three nights to steal what you can.
 
+Zama's Mainnet Season 5 asks for a game that "only works because its state can stay encrypted", and adds that "FHE working is the entry ticket, not the goal". Blackout Heist is built around that: the fun is reasoning about guards you cannot see, and on a transparent chain anyone could read where they stand. Each night the contract answers one question on encrypted data, the first step at which a flashlight caught you, and only you can decrypt the answer (in a duel, the curator too). It answers with one trick, the **first-seen table**: from your public path it builds a 128-bit table per wing in the clear, and the encrypted guard post picks its byte with a single `FHE.shr`. However long the path, at most four lookups and three `FHE.min` give the answer.
+
 > This project is not audited, endorsed or operated by Zama. Use at your own risk.
 
 **Play:** https://tradersirin-hash.github.io/blackout-heist/ on Sepolia, with any browser wallet and a little Sepolia ETH from a [faucet](https://cloud.google.com/application/web3/faucet/ethereum/sepolia). The practice mode needs no wallet.
+
+**Contract:** [`0xAd99D3Dd5246b9ED495BcE6ac21d09948872DEAb`](https://sepolia.etherscan.io/address/0xAd99D3Dd5246b9ED495BcE6ac21d09948872DEAb) on Sepolia · **Tests:** 18 (10 engine tests, 8 contract tests on the FHE mock), run on every push
+
+## Season 5 criteria, and where to check them
+
+| Criterion | What Blackout Heist does | Evidence |
+|---|---|---|
+| Gameplay and UX | Click a painting and the planner draws the darkest way there. After each night the app keeps the guard layouts that still fit, out of 65,536, and paints the floor red where you are likely to be seen. The encrypted part costs the player one permit signature. A practice mode needs no wallet. | `web/src/main.ts`, `game/planner.ts`, `game/infer.ts`; 5 planner and inference tests in `game/test/planner.test.ts`; [practice mode](https://tradersirin-hash.github.io/blackout-heist/#/practice) |
+| Confidentiality design | The guard posts are the game. They are `euint8` handles; each night's first-seen step and the loot are encrypted too, and the ACL lets only the thief (and, in a duel, the curator) decrypt them. With public state the posts would sit in storage and there would be no game. | `contracts/BlackoutHeist.sol` lines 97–98 and 343–355; [who sees what](#why-this-needs-encrypted-state); tests "plays three nights, lets only the thief decrypt…" and "keeps the guards closed until the last night…" in `test/BlackoutHeist.ts` |
+| Fairness | Solo guards come from `FHE.randEuint8` on-chain, so not even the deployer knows them. After night 3 anyone can turn the lights on: the contract checks the KMS proof with `FHE.checkSignatures` and replays every night in the clear before it scores. | `contracts/BlackoutHeist.sol` lines 97 and 206–237; tests "…refuses changed results" and "scores a curator's encrypted guards exactly like the engine"; [Check a game yourself](#check-a-game-yourself) |
+| Functionality | Full rounds, solo and duel, played on Sepolia from the web app and from the command line; five games revealed and replayed on-chain. | Contract above; games #2–#6 on the Leaderboard page; [gas and timings](#on-sepolia); `tasks/heist.ts` (`npm run spike:sepolia`) |
+| Demo quality | The video is one take on Sepolia with no cuts: a new heist, a night where the thief is caught, the last night of a heist started earlier, and the reveal, in under 3 minutes. | Video link in the submission; `web/src/director.ts` plays the same take one step per key press |
+| Code quality | The contract is tested on the FHE mock and cross-checked against a plain TypeScript engine; the HCU cost of the most expensive night is measured in a test. TypeScript is strict, and every push runs the tests and a check that no local key reaches the repository or the site. | `test/BlackoutHeist.ts` (8 tests), `game/test/` (10 tests), `.github/workflows/test.yml`, `scripts/check-no-keys.mjs` |
 
 ## How a game goes
 
@@ -118,6 +133,15 @@ In the browser, results are decrypted with the Zama SDK: the first time, the pla
 **Demo wallet.** For rehearsals and screen recordings without a wallet extension, `npm run demo` serves the game with a demo wallet that signs with a local Sepolia test key (`~/.secrets/blackout-heist/player.key`, or `npm run demo -- curator` for `sepolia.key`). The key stays in the dev server process (`web/demo-wallet.ts`) and never reaches the page. The page shows each connection, permit and transaction in a "Demo wallet" dialog and waits for Confirm. With `npm run demo -- --director`, the page also plays a short heist for a recording (`web/src/director.ts`), one step each time N is pressed, so the person recording only reads and confirms. The dev server answers only the page on this computer, and only sends calls to the BlackoutHeist contract. None of this is part of a build: every web build ends with `scripts/check-no-keys.mjs`, which fails if a local key or the demo wallet's code turns up in `web/dist`, and `npm test` runs the same key check over the repository.
 
 Sepolia: `npm run key:new` creates a dedicated test key outside the repository and prints its address; fund it from a Sepolia faucet, then `npm run deploy:sepolia` and `npm run spike:sepolia`.
+
+## Known limitations
+
+- **A thief can walk away.** A heist has no deadline, and only the thief learns how a night went, so a player could drop heists that start badly and finish only the good ones. The leaderboard rewards that persistence as much as skill. A stake, or a deadline after which anyone may end the game, would close it.
+- **Paths are public.** The replay needs every path in the clear. Observers learn nothing about the guards from a path, but they can guess from how a thief changes route between nights.
+- **The secret lasts one game.** At the reveal the posts, alarms and loot are all opened so that anyone can check the result. Nothing stays private afterwards, on purpose.
+- **In a duel the curator knows the guards.** They placed them, and they can read the thief's results. Once locked, the guards cannot be moved.
+- **It depends on the Zama Protocol on Sepolia.** Randomness, decryption and the KMS proof come from Zama's coprocessors, relayer and KMS. When the relayer is down, results and reveals wait.
+- **One museum, Sepolia only, not audited.** The floor plan is fixed in `contracts/MuseumData.sol`; a new one means a new deployment. GitHub Pages cannot turn on cross-origin isolation, so encrypting duel guards takes about 13.6 s there instead of 8.5 s.
 
 ## Prior work
 
