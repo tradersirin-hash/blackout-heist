@@ -5,10 +5,13 @@
 //   N1  open Play                         N6  plan the last night of a heist
 //   N2  start a solo heist                    prepared earlier (two nights played)
 //       (wallet: Connect, Confirm)        N7  sneak in (wallet: Confirm)
-//   N3  plan night 1                      N8  turn the lights on (wallet: Confirm)
+//   N3  plan a greedy night 1             N8  turn the lights on (wallet: Confirm)
 //   N4  sneak in (wallet: Confirm, Sign)  N9  close the results, replay the nights
 //   N5  open the prepared heist           N10 open the on-chain record
 //
+// Night 1 is planned to be seen (planGreedy), so every take shows what a thief
+// learns from a caught night; the last night is planned the careful way. Planning
+// a night also closes the rules card that a private window shows on its first heist.
 // Without a prepared heist, nights 2 and 3 of the new heist take two presses each
 // (plan, sneak) in place of N5 to N7, and every later step comes one press later.
 //
@@ -109,9 +112,46 @@ function planBest(h: Hooks): void {
   if (best) h.setPath(best);
 }
 
-async function night(which: (id: bigint | null) => boolean): Promise<void> {
+/**
+ * Plans a greedy night: three paintings, the crown among them, on the route the
+ * guards are surest to see (on a fresh heist, every guard layout sees it). The
+ * video needs one caught night: "a flashlight caught you at step k" is the answer
+ * only the thief can decrypt, and it is what rules guard layouts out.
+ */
+function planGreedy(h: Hooks): void {
+  const { museum: m, masks, risk, layouts } = h.knowledge();
+  const crown = m.paintings.reduce((top, p, i) => (p.value > m.paintings[top]!.value ? i : top), 0);
+  const routes: number[][] = [];
+  const extend = (route: number[], taken: number[]): void => {
+    if (taken.length === 3) {
+      if (taken.includes(crown)) routes.push(route);
+      return;
+    }
+    for (const [i, painting] of m.paintings.entries()) {
+      if (taken.includes(i)) continue;
+      const leg = safestRoute(m, risk, route[route.length - 1]!, painting.cell, new Set(route));
+      if (leg && route.length - 1 + leg.length <= MAX_STEPS) extend([...route, ...leg], [...taken, i]);
+    }
+  };
+  extend([m.entrance], []);
+  // Least likely to go unseen first, then the shortest.
+  const [riskiest] = routes
+    .map((route) => ({ route, safety: pathSafety(masks, layouts, route) }))
+    .sort((a, b) => a.safety - b.safety || a.route.length - b.route.length);
+  if (riskiest) h.setPath(riskiest.route);
+  else planBest(h);
+}
+
+/** Closes the "How to steal in the dark" card that a fresh private window shows on its first heist. */
+function closeIntro(): void {
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.overlay button')) if (b.textContent === 'Got it') b.click();
+}
+
+async function night(which: (id: bigint | null) => boolean, plan: (h: Hooks) => void = planBest): Promise<void> {
   await next();
-  planBest(await game(which));
+  const h = await game(which);
+  closeIntro();
+  plan(h);
   await next();
   await hooks()?.sneak();
   mark('night shown');
@@ -139,7 +179,7 @@ export async function runDirector(account: Address): Promise<void> {
   const isNew = (id: bigint | null) => id !== null && id !== prepared;
   await game(isNew);
 
-  await night(isNew);
+  await night(isNew, planGreedy);
 
   if (prepared) {
     await next();
